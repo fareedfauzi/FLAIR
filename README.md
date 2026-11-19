@@ -45,3 +45,127 @@ Velociraptor
 https://github.com/google/grr
 
 ```
+
+# Playbook
+```
+# Playbook DFIR
+- Interview questions
+- Documentations
+- Notes + Checklist
+- Flow Chart
+
+--------
+Windows
+--------
+
+# Endpoint Collector
+- BitLocker Detector
+- Disk Imager (FTK Imager)
+- Memory Dump (MRC)
+- Artifacts Collector (gKAPE, Aralez, Custom)
+- Live forensics scripts (Custom)
+- Live forensics scanner
+	- All in one = Thor
+	- Proces = HollowsHunter, Moneta
+	- Persistence + registry = Autorunsc, RegHunter, PersistenceSniper
+
+# Client logs
+- AD logs
+- SIEM Dashboard
+- EDR logs / Dashboard
+- Logs
+	- Firewall logs
+	- DNS server logs
+	- Proxy server logs
+	- Mail Security logs
+	- Mail server logs
+	- VPN logs
+	- IDS / IPS / Zeek logs
+	- Netflow
+	- WAF logs
+- M365 and Entra ID
+	- Entra interactive sign-ins
+	- Entra non-interactive sign-ins
+	- Entra audit logs
+	- Exchange mailbox audit
+	- Exchange message trace
+	- Microsoft 365 Unified Audit Log
+	- SharePoint / OneDrive audit
+	- OAuth / enterprise applications
+	- Microsoft Defender for Office
+	- Microsoft Graph activity
+	- Entra risk detections
+- VMware logs
+- HyperV logs
+- Backup server logs
+- File Server logs
+- Microsoft Intune logs
+- Database server logs
+- DLP logs
+
+# Processing (Normalized. In report mostly we use table) 
+- Event Log Analysis = Hayabusa + Takajo, Chainsaw, APT-Hunter, WELA
+- Windows Artifacts Analysis = Juntei, Triager, Eric Zimmerman Tools
+- Memory Forensics = MemProcFS-Analyzer
+- Live forensics results
+- Third-party Windows apps analysis
+- Timeline = IRFlow Timeline + Plaso + log2timeline
+
+# Manual Analysis (Finding screenshot)
+- Logs Analysis = Splunk, Elastic
+- Image mounter = Arsenal Image Mounter
+- Disk image E01 = Autopsy / FTK Imager (last one based on findings)
+
+# AI Forensics
+- Artifacts skills
+	- Execution and user activity
+	- Filesystem and registry
+	- Memory and application artifacts
+	- Exported Logs analysis
+- Investigation skills
+	- Malware execution
+	- Persistence
+	- Initial Access
+	- Lateral Movement
+	- Credential Access
+	- Exfiltration
+	- Anti-Forensics
+	- Attack reconstruction
+	- Malware Analysis
+	- Threat Intelligence (Attribution-focused)
+	
+# Correlation and Validation
+- Cross check findings
+- Identify gaps
+- What missing
+- Human Review
+
+# Reporting
+- Executive Summary
+- Incident Background
+- Scope of Investigation
+	- Engagement Timeline
+	- Collected Evidence
+	- Investigation methodology and Activities
+- Overall Forensics Assestment
+	- Attack chain overview
+- Chronology and Timeline of Incident
+- Technical Analysis Findings
+- Conclusion
+- Recommendations
+- Indicator of Compromised
+- MITRE ATT&CK
+- Appendix
+
+--------
+Linux
+--------
+
+--------
+Cloud
+--------
+
+--------
+MacOS
+--------
+```

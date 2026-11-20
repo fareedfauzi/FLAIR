@@ -54,11 +54,8 @@ https://github.com/google/grr
 - Notes + Checklist
 - Flow Chart
 
---------
-Windows
---------
-
 # Endpoint Collector
+## Windows
 - BitLocker Detector
 - Disk Imager (FTK Imager)
 - Memory Dump (MRC)
@@ -68,6 +65,10 @@ Windows
 	- All in one = Thor
 	- Proces = HollowsHunter, Moneta
 	- Persistence + registry = Autorunsc, RegHunter, PersistenceSniper
+## Linux
+- Artifacts Collector - Scanux
+- Disk imaging = dd command
+- Memory imaging = AVML, LIME
 
 # Client logs
 - AD logs
@@ -103,13 +104,19 @@ Windows
 - Database server logs
 - DLP logs
 
-# Processing (Normalized. In report mostly we use table) 
+# Processing (Normalized. In report mostly we use table)
+## Windows
 - Event Log Analysis = Hayabusa + Takajo, Chainsaw, APT-Hunter, WELA
 - Windows Artifacts Analysis = Juntei, Triager, Eric Zimmerman Tools
 - Memory Forensics = MemProcFS-Analyzer
 - Live forensics results
 - Third-party Windows apps analysis
 - Timeline = IRFlow Timeline + Plaso + log2timeline
+
+## Linux
+- Memory Forensics = Volatility3
+- Linux logs
+- Linux artifacts (all files) 
 
 # Manual Analysis (Finding screenshot)
 - Logs Analysis = Splunk, Elastic
@@ -156,10 +163,6 @@ Windows
 - Indicator of Compromised
 - MITRE ATT&CK
 - Appendix
-
---------
-Linux
---------
 
 --------
 Cloud

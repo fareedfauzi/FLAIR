@@ -116,7 +116,9 @@ https://github.com/google/grr
 ## Linux
 - Memory Forensics = Volatility3
 - Linux logs
-- Linux artifacts (all files) 
+- Linux artifacts (all files)
+- iwatobi
+
 
 # Manual Analysis (Finding screenshot)
 - Logs Analysis = Splunk, Elastic
@@ -164,11 +166,9 @@ https://github.com/google/grr
 - MITRE ATT&CK
 - Appendix
 
---------
 Cloud
---------
+- Suzaku - (朱雀)
+- Senrigan - (千里眼) 
 
---------
-MacOS
---------
+
 ```

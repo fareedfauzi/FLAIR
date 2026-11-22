@@ -1,5 +1,28 @@
 # FLAIR
 
-<img width="4889" height="5382" alt="mermaid-diagram-1794754092621" src="https://github.com/user-attachments/assets/bcd364b4-701e-454e-a5b5-4403bbd18478" />
+FLAIR is a Windows-first DFIR case-processing and investigation application built from the IRFlow Timeline Windows codebase.
 
-<img width="808" height="780" alt="image" src="https://github.com/user-attachments/assets/da736e81-80ac-4769-8555-3f15727e41ee" />
+Phase 3 is in progress. Phases 1 and 2 established the durable case/evidence boundary and supervised processing foundation. The first Phase 3 slice adds qualified Plaso version gates and a provenance-preserving CSV/JSON/JSONL scanner-result importer with an analyst mapping and unmapped-field review view.
+
+Architecture and delivery documents:
+
+- [`docs/FLAIR_ARCHITECTURE.md`](docs/FLAIR_ARCHITECTURE.md)
+- [`docs/FLAIR_TOOL_INTEGRATION.md`](docs/FLAIR_TOOL_INTEGRATION.md)
+- [`docs/FLAIR_DATA_MODEL.md`](docs/FLAIR_DATA_MODEL.md)
+- [`FLAIR_IMPLEMENTATION_PLAN.md`](FLAIR_IMPLEMENTATION_PLAN.md)
+- [`docs/PHASE1_IMPLEMENTATION_STATUS.md`](docs/PHASE1_IMPLEMENTATION_STATUS.md)
+- [`docs/PHASE2_IMPLEMENTATION_STATUS.md`](docs/PHASE2_IMPLEMENTATION_STATUS.md)
+- [`docs/PHASE3_IMPLEMENTATION_STATUS.md`](docs/PHASE3_IMPLEMENTATION_STATUS.md)
+- [`docs/PHASE3_PARSER_ROUTING.md`](docs/PHASE3_PARSER_ROUTING.md)
+
+The vendored application baseline is IRFlow Timeline Windows 1.0.16 at commit `56017798bf5f539bdefb8be8c15f7a2dd61f1437`. See [`docs/UPSTREAM_BASELINE.md`](docs/UPSTREAM_BASELINE.md).
+
+Development validation:
+
+```powershell
+pnpm install
+pnpm run build:renderer
+node --test tests/flair-phase1-foundation.test.js tests/flair-phase2-orchestrator.test.js tests/flair-phase3-imports.test.js tests/plaso-parser.test.js
+```
+
+The forensic profile is enabled by default. Set `FLAIR_FORENSIC_PROFILE=0` only when an analyst explicitly intends to allow update checks, VirusTotal requests, and external web links.

@@ -1,0 +1,313 @@
+/* IRFlow Timeline — Unit 42 Orange Theme */
+
+:root {
+  /* Use more of the viewport so tables and prose are not stuck at 688px. */
+  --vp-layout-max-width: 1760px;
+
+  /* Brand colors: Unit 42 Orange #E85D2A */
+  --vp-c-brand-1: #E85D2A;
+  --vp-c-brand-2: #F47B50;
+  --vp-c-brand-3: #C44D1E;
+  --vp-c-brand-soft: rgba(232, 93, 42, 0.14);
+
+  /* Tip/info boxes */
+  --vp-c-tip-1: #E85D2A;
+  --vp-c-tip-2: rgba(232, 93, 42, 0.14);
+  --vp-c-tip-3: rgba(232, 93, 42, 0.08);
+}
+
+/* Light mode — warm off-white palette */
+:root:not(.dark) {
+  --vp-c-bg: #faf8f6;
+  --vp-c-bg-alt: #f5f2ef;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #f5f2ef;
+
+  --vp-c-border: #e0ddd8;
+  --vp-c-divider: #e0ddd8;
+  --vp-c-gutter: #edeae6;
+
+  --vp-c-text-1: #2c2520;
+  --vp-c-text-2: #5c5752;
+  --vp-c-text-3: #8a8580;
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(135deg, #E85D2A, #F47B50);
+  --vp-home-hero-image-background-image: linear-gradient(135deg, rgba(232, 93, 42, 0.15), rgba(244, 123, 80, 0.08));
+  --vp-home-hero-image-filter: blur(56px);
+}
+
+.dark {
+  /* Dark mode — matches app dark theme */
+  --vp-c-bg: #0f1114;
+  --vp-c-bg-alt: #181b20;
+  --vp-c-bg-elv: #181b20;
+  --vp-c-bg-soft: #141720;
+
+  --vp-c-border: #2a2d33;
+  --vp-c-divider: #2a2d33;
+  --vp-c-gutter: #12151a;
+
+  --vp-c-text-1: #e0ddd8;
+  --vp-c-text-2: #9a9590;
+  --vp-c-text-3: #5c5752;
+
+  --vp-c-brand-1: #E85D2A;
+  --vp-c-brand-2: #F47B50;
+  --vp-c-brand-3: #C44D1E;
+  --vp-c-brand-soft: rgba(232, 93, 42, 0.14);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(135deg, #E85D2A, #F47B50);
+  --vp-home-hero-image-background-image: linear-gradient(135deg, rgba(232, 93, 42, 0.3), rgba(244, 123, 80, 0.15));
+  --vp-home-hero-image-filter: blur(56px);
+}
+
+/* Hero name gradient */
+.VPHero .name {
+  background: linear-gradient(135deg, #E85D2A, #F47B50) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+/* Brand button styling */
+.VPButton.brand {
+  background-color: #E85D2A !important;
+  border-color: #E85D2A !important;
+}
+
+.VPButton.brand:hover {
+  background-color: #C44D1E !important;
+  border-color: #C44D1E !important;
+}
+
+/* Sidebar active link */
+.VPSidebar .is-active > .link > .text {
+  color: #E85D2A !important;
+}
+
+/* Nav link active */
+.VPNavBarMenuLink.active .text {
+  color: #E85D2A !important;
+}
+
+/* Custom scrollbar for dark mode */
+.dark ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.dark ::-webkit-scrollbar-track {
+  background: #0f1114;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #2a2d33;
+  border-radius: 4px;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #E85D2A;
+}
+
+/* Feature cards on home page */
+.dark .VPFeature {
+  background-color: #181b20 !important;
+  border-color: #2a2d33 !important;
+}
+
+.dark .VPFeature:hover {
+  border-color: #E85D2A !important;
+}
+
+/* Code blocks */
+.dark .vp-code-group .tabs label.active {
+  color: #E85D2A !important;
+}
+
+/* Table styling in dark mode */
+.dark table {
+  border-color: #2a2d33;
+}
+
+.dark table th {
+  background-color: #181b20;
+  color: #E85D2A;
+}
+
+.dark table td {
+  border-color: #2a2d33;
+}
+
+.dark table tr:nth-child(even) {
+  background-color: #141720;
+}
+
+/* Hero logo image + AI Apps graphic slot */
+.VPHero .VPImage,
+.VPHero .image-container .hero-ai-apps {
+  max-width: 520px;
+  max-height: 400px;
+}
+
+.VPHero .image-container {
+  pointer-events: auto;
+  flex: 1 1 520px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (min-width: 961px) {
+  .VPHero .image {
+    min-width: 420px;
+  }
+}
+
+.dark .VPHero .image-bg {
+  background: radial-gradient(circle, rgba(232, 93, 42, 0.2) 0%, transparent 70%);
+}
+
+/* Footer */
+.dark .VPFooter {
+  border-top-color: #2a2d33 !important;
+  background-color: #0b0d10 !important;
+}
+
+/* ===== Light mode component styles ===== */
+
+/* Feature cards — light */
+:root:not(.dark) .VPFeature {
+  background-color: #ffffff !important;
+  border-color: #e0ddd8 !important;
+}
+
+:root:not(.dark) .VPFeature:hover {
+  border-color: #E85D2A !important;
+}
+
+/* Table styling — light */
+:root:not(.dark) table {
+  border-color: #e0ddd8;
+}
+
+:root:not(.dark) table th {
+  background-color: #f5f2ef;
+  color: #C44D1E;
+}
+
+:root:not(.dark) table td {
+  border-color: #e0ddd8;
+}
+
+:root:not(.dark) table tr:nth-child(even) {
+  background-color: #f5f2ef;
+}
+
+/* Hero glow — light */
+:root:not(.dark) .VPHero .image-bg {
+  background: radial-gradient(circle, rgba(232, 93, 42, 0.12) 0%, transparent 70%);
+}
+
+/* Footer — light */
+:root:not(.dark) .VPFooter {
+  border-top-color: #e0ddd8 !important;
+  background-color: #f5f2ef !important;
+}
+
+/* Scrollbar — light */
+:root:not(.dark) ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+:root:not(.dark) ::-webkit-scrollbar-track {
+  background: #f5f2ef;
+}
+
+:root:not(.dark) ::-webkit-scrollbar-thumb {
+  background: #d5d2cd;
+  border-radius: 4px;
+}
+
+:root:not(.dark) ::-webkit-scrollbar-thumb:hover {
+  background: #E85D2A;
+}
+
+/* Code tabs — light */
+:root:not(.dark) .vp-code-group .tabs label.active {
+  color: #E85D2A !important;
+}
+
+/*
+ * Article width — VPDoc.vue scopes max-width: 688px on .has-aside .content-container,
+ * which beats an unscoped override. Force the middle column to fill the space
+ * between the left nav and the outline, and keep tables inside that box.
+ */
+@media (min-width: 1280px) {
+  .VPDoc.has-aside .content {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    overflow-x: hidden;
+  }
+
+  .VPDoc.has-aside .content-container {
+    max-width: none !important;
+    width: 100%;
+  }
+
+  .VPDoc .aside {
+    flex: 0 0 220px !important;
+    max-width: 220px !important;
+    padding-left: 20px;
+  }
+
+  .VPDoc .aside-container {
+    width: 200px;
+    background-color: var(--vp-c-bg);
+    z-index: 2;
+  }
+
+  .VPDoc .aside-curtain {
+    width: 200px;
+  }
+}
+
+.vp-doc table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.vp-doc th,
+.vp-doc td {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.vp-doc td code,
+.vp-doc th code {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* Keep identifier-heavy evidence tables readable instead of squeezing their
+   first columns until inline code wraps one character at a time. The table
+   itself remains horizontally scrollable on narrow screens. */
+.vp-doc #what-a-transcript-replica-gives-you + table th:nth-child(1),
+.vp-doc #what-a-transcript-replica-gives-you + table td:nth-child(1) {
+  min-width: 15rem;
+}
+
+.vp-doc #what-a-transcript-replica-gives-you + table th:nth-child(2),
+.vp-doc #what-a-transcript-replica-gives-you + table td:nth-child(2) {
+  min-width: 14rem;
+}
+
+.vp-doc #what-a-transcript-replica-gives-you + table th:nth-child(3),
+.vp-doc #what-a-transcript-replica-gives-you + table td:nth-child(3) {
+  min-width: 34rem;
+}

@@ -1,0 +1,352 @@
+{
+  "schema": "flair.parser-parity-report/1.0.0",
+  "generatedAtUtc": "2026-11-22T17:29:12.128Z",
+  "manifestPath": "qualification/parser-qualification-manifest.json",
+  "audit": {
+    "state": "blocked",
+    "blockers": [
+      {
+        "id": "juntei-contract-version-drift",
+        "message": "Juntei contract identifies 1.0.0 (main ad90313; MFT column uSecZeros from Juntei PR #131); qualification target is 1.1.0 at c6377419fa7b839e616500da43002176aeaef626"
+      }
+    ],
+    "warnings": [
+      {
+        "id": "no-parity:windows.evtx",
+        "message": "windows.evtx has fewer than two completed same-source parser results"
+      },
+      {
+        "id": "no-parity:ntfs.mft",
+        "message": "ntfs.mft has fewer than two completed same-source parser results"
+      },
+      {
+        "id": "no-parity:ntfs.usn",
+        "message": "ntfs.usn has fewer than two completed same-source parser results"
+      },
+      {
+        "id": "no-parity:windows.prefetch",
+        "message": "windows.prefetch has fewer than two completed same-source parser results"
+      },
+      {
+        "id": "no-parity:windows.registry",
+        "message": "windows.registry has fewer than two completed same-source parser results"
+      },
+      {
+        "id": "no-parity:windows.execution-and-user-artifacts",
+        "message": "windows.execution-and-user-artifacts has fewer than two completed same-source parser results"
+      }
+    ]
+  },
+  "measuredResults": [
+    {
+      "schema": "flair.parser-parity/1.0.0",
+      "caseId": "FLAIR-QC-JUNTEI-CONTRACT-001",
+      "artifactId": "juntei.csv-output-contracts",
+      "parserId": "flair.juntei-csv-contract-import",
+      "parserVersion": "1.0.0 (main ad90313; MFT column uSecZeros from Juntei PR #131)",
+      "sourceSha256": "3c240e2bc64eae62f60205d1a7a517c29e96c230103c8bb21da5b9c57fa0f298",
+      "state": "completed",
+      "durationMs": 1.839,
+      "memory": {
+        "rssBefore": 49561600,
+        "rssAfter": 51822592,
+        "peakRss": 51822592,
+        "heapBefore": 5743624,
+        "heapAfter": 6177192,
+        "peakHeapUsed": 6177192
+      },
+      "summary": {
+        "templateCount": 55,
+        "exactMatches": 55,
+        "orderIndependentMatches": 55,
+        "totalColumns": 1348,
+        "totalTimestampColumns": 165,
+        "failures": []
+      },
+      "error": null
+    }
+  ],
+  "artifactMatrix": [
+    {
+      "artifactId": "windows.evtx",
+      "requiredFields": [
+        "timestamp",
+        "event_id",
+        "channel",
+        "computer"
+      ],
+      "timestampFields": [
+        "timestamp"
+      ],
+      "candidates": [
+        {
+          "parserId": "irflow.evtx",
+          "version": "56017798",
+          "evidenceState": "completed",
+          "evidencePath": "tests/evtx-schema.test.js"
+        },
+        {
+          "parserId": "juntei.evtx",
+          "version": "1.1.0",
+          "evidenceState": "missing-same-source-fixture"
+        },
+        {
+          "parserId": "ez.evtxecmd",
+          "version": null,
+          "evidenceState": "unqualified-version"
+        },
+        {
+          "parserId": "plaso.winevtx",
+          "version": "20230327",
+          "evidenceState": "output-import-only",
+          "evidencePath": "tests/plaso-parser.test.js"
+        }
+      ],
+      "comparableCompletedResults": 1,
+      "parityState": "blocked"
+    },
+    {
+      "artifactId": "ntfs.mft",
+      "requiredFields": [
+        "entry",
+        "sequence",
+        "path",
+        "size"
+      ],
+      "timestampFields": [
+        "created",
+        "modified"
+      ],
+      "candidates": [
+        {
+          "parserId": "irflow.mft",
+          "version": "56017798",
+          "evidenceState": "completed",
+          "evidencePath": "tests/mft-ads-parse.test.js"
+        },
+        {
+          "parserId": "juntei.mft",
+          "version": "1.1.0",
+          "evidenceState": "stale-output-contract",
+          "evidencePath": "electron/juntei-templates.json"
+        },
+        {
+          "parserId": "ez.mftecmd",
+          "version": null,
+          "evidenceState": "unqualified-version"
+        },
+        {
+          "parserId": "plaso.mft",
+          "version": "20230327",
+          "evidenceState": "missing-same-source-fixture"
+        }
+      ],
+      "comparableCompletedResults": 1,
+      "parityState": "blocked"
+    },
+    {
+      "artifactId": "ntfs.usn",
+      "requiredFields": [
+        "timestamp",
+        "file_reference",
+        "reason",
+        "name"
+      ],
+      "timestampFields": [
+        "timestamp"
+      ],
+      "candidates": [
+        {
+          "parserId": "irflow.usn",
+          "version": "56017798",
+          "evidenceState": "unit-only",
+          "evidencePath": "tests/usn-source-info.test.js"
+        },
+        {
+          "parserId": "juntei.usn",
+          "version": "1.1.0",
+          "evidenceState": "stale-output-contract",
+          "evidencePath": "electron/juntei-templates.json"
+        },
+        {
+          "parserId": "ez.mftecmd",
+          "version": null,
+          "evidenceState": "unqualified-version"
+        },
+        {
+          "parserId": "plaso.usnjrnl",
+          "version": "20230327",
+          "evidenceState": "missing-same-source-fixture"
+        }
+      ],
+      "comparableCompletedResults": 0,
+      "parityState": "blocked"
+    },
+    {
+      "artifactId": "windows.prefetch",
+      "requiredFields": [
+        "executable",
+        "run_count",
+        "last_run"
+      ],
+      "timestampFields": [
+        "last_run"
+      ],
+      "candidates": [
+        {
+          "parserId": "juntei.prefetch",
+          "version": "1.1.0",
+          "evidenceState": "stale-output-contract",
+          "evidencePath": "electron/juntei-templates.json"
+        },
+        {
+          "parserId": "ez.pecmd",
+          "version": null,
+          "evidenceState": "unqualified-version"
+        },
+        {
+          "parserId": "plaso.prefetch",
+          "version": "20230327",
+          "evidenceState": "missing-same-source-fixture"
+        }
+      ],
+      "comparableCompletedResults": 0,
+      "parityState": "blocked"
+    },
+    {
+      "artifactId": "windows.registry",
+      "requiredFields": [
+        "hive",
+        "key_path",
+        "value_name",
+        "value_data"
+      ],
+      "timestampFields": [
+        "key_last_write"
+      ],
+      "candidates": [
+        {
+          "parserId": "juntei.registry",
+          "version": "1.1.0",
+          "evidenceState": "stale-output-contract",
+          "evidencePath": "electron/juntei-templates.json"
+        },
+        {
+          "parserId": "ez.recmd",
+          "version": null,
+          "evidenceState": "unqualified-version"
+        },
+        {
+          "parserId": "regripper",
+          "version": null,
+          "evidenceState": "unqualified-version"
+        },
+        {
+          "parserId": "plaso.registry",
+          "version": "20230327",
+          "evidenceState": "missing-same-source-fixture"
+        }
+      ],
+      "comparableCompletedResults": 0,
+      "parityState": "blocked"
+    },
+    {
+      "artifactId": "windows.execution-and-user-artifacts",
+      "requiredFields": [
+        "artifact_type",
+        "source_path"
+      ],
+      "timestampFields": [
+        "timestamp"
+      ],
+      "candidates": [
+        {
+          "parserId": "juntei.broad",
+          "version": "1.1.0",
+          "evidenceState": "stale-output-contract",
+          "evidencePath": "electron/juntei-templates.json"
+        },
+        {
+          "parserId": "ez.selected",
+          "version": null,
+          "evidenceState": "unqualified-version"
+        },
+        {
+          "parserId": "plaso.selected",
+          "version": "20230327",
+          "evidenceState": "missing-same-source-fixture"
+        }
+      ],
+      "comparableCompletedResults": 0,
+      "parityState": "blocked"
+    }
+  ],
+  "qualificationCases": [
+    {
+      "id": "FLAIR-QC-EVTX-001",
+      "artifactId": "windows.evtx",
+      "conditions": [
+        "positive",
+        "malformed",
+        "truncated",
+        "unsupported-version"
+      ],
+      "fixtureState": "missing-redistributable-same-source-set"
+    },
+    {
+      "id": "FLAIR-QC-MFT-001",
+      "artifactId": "ntfs.mft",
+      "conditions": [
+        "positive",
+        "malformed",
+        "truncated",
+        "unsupported-version"
+      ],
+      "fixtureState": "missing-redistributable-same-source-set"
+    },
+    {
+      "id": "FLAIR-QC-USN-001",
+      "artifactId": "ntfs.usn",
+      "conditions": [
+        "positive",
+        "malformed",
+        "truncated",
+        "unsupported-version"
+      ],
+      "fixtureState": "missing-redistributable-same-source-set"
+    },
+    {
+      "id": "FLAIR-QC-PF-001",
+      "artifactId": "windows.prefetch",
+      "conditions": [
+        "positive",
+        "malformed",
+        "truncated",
+        "unsupported-version"
+      ],
+      "fixtureState": "missing"
+    },
+    {
+      "id": "FLAIR-QC-REG-001",
+      "artifactId": "windows.registry",
+      "conditions": [
+        "positive",
+        "malformed",
+        "truncated",
+        "transaction-log-replay"
+      ],
+      "fixtureState": "missing"
+    },
+    {
+      "id": "FLAIR-QC-BROAD-001",
+      "artifactId": "windows.execution-and-user-artifacts",
+      "conditions": [
+        "positive",
+        "malformed",
+        "truncated",
+        "unsupported-version"
+      ],
+      "fixtureState": "missing"
+    }
+  ]
+}

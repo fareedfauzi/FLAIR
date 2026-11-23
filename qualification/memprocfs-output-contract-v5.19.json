@@ -1,0 +1,57 @@
+{
+  "schema": "flair.memprocfs-output-contract/1.0.0",
+  "contractId": "memprocfs-forensic-csv/v5.19",
+  "engine": {
+    "name": "MemProcFS",
+    "version": "5.19",
+    "releaseTag": "v5.19",
+    "releaseCommit": "2e85ff7"
+  },
+  "completion": {
+    "progressPath": "forensic/progress_percent.txt",
+    "completeValue": "100",
+    "csvDirectory": "forensic/csv",
+    "stableObservations": 2
+  },
+  "files": [
+    {
+      "name": "process.csv",
+      "required": true,
+      "columns": ["PID", "PPID", "State", "ShortName", "Name", "IntegrityLevel", "User", "CreateTime", "ExitTime", "Wow64", "EPROCESS", "PEB", "PEB32", "DTB", "UserDTB", "UserPath", "KernelPath", "CommandLine", "Flag"],
+      "source": "vmm/modules/m_fc_proc.c:14",
+      "sourceBlobSha": "65e9e2755165f031cd1d66cf19a528b09ec282d8"
+    },
+    {
+      "name": "modules.csv",
+      "required": true,
+      "columns": ["PID", "Process", "Name", "Wow64", "Size", "Start", "End", "#Imports", "#Exports", "#Sections", "Path", "KernelPath", "VerCompanyName", "VerFileDescription", "VerFileVersion", "VerInternalName", "VerLegalCopyright", "VerOriginalFilename", "VerProductName", "VerProductVersion", "PdbPath", "PdbAge", "PdbHexGUID", "PdbSymbolServer"],
+      "source": "vmm/modules/m_fc_module.c:13",
+      "sourceBlobSha": "ad8a521d01b1d7c47f9d6b69bbf15b4d4bcddaf1"
+    },
+    {
+      "name": "handles.csv",
+      "required": true,
+      "columns": ["PID", "Handle", "Object", "Access", "Type", "Tag", "HandleCount", "Device", "Description"],
+      "source": "vmm/modules/m_fc_handle.c:14",
+      "sourceBlobSha": "4224d7aef2dae7dde32bb66f407369fe0f8a06d9"
+    },
+    {
+      "name": "net.csv",
+      "required": true,
+      "columns": ["Proto", "State", "SrcAddr", "SrcPort", "DstAddr", "DstPort", "Time", "Object", "PID", "Process", "ProcessPath"],
+      "source": "vmm/modules/m_sys_net.c:151",
+      "sourceBlobSha": "2ba332efbc8a425250b938183395d349db5c408e"
+    }
+  ],
+  "headerPolicy": {
+    "requiredColumnsMustBeOrderedPrefix": true,
+    "preserveAppendedColumns": true,
+    "caseSensitive": true
+  },
+  "sourceEvidence": [
+    "https://github.com/ufrisk/MemProcFS/releases/tag/v5.19",
+    "https://github.com/ufrisk/MemProcFS/wiki/FS_Forensic",
+    "https://github.com/ufrisk/MemProcFS/wiki/FS_Forensic_CSV",
+    "https://github.com/ufrisk/MemProcFS/blob/v5.19/vmm/modules/m_fc_csv.c"
+  ]
+}

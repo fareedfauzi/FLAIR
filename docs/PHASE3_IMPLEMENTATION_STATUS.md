@@ -1,8 +1,56 @@
 # Phase 3 implementation status
 
-Date: 2026-11-22
+Date: 2026-11-23
 
-Phase 3 has started; it is not complete. This slice implements the shared scanner-import foundation and closes the inherited Plaso fail-open version behavior. No third-party parser, memory engine, rule pack, proprietary scanner, or external Plaso runtime was downloaded or bundled.
+Phase 3 has started; it is not complete. Current work implements the parser-qualification framework, safe routing decision, shared scanner-import foundation, and Plaso fail-closed version behavior. No third-party parser, memory engine, rule pack, proprietary scanner, or external Plaso runtime was downloaded or bundled.
+
+### `FLAIR-P3-001` — parser parity benchmark (framework implemented; evidence matrix blocked)
+
+- Added a versioned qualification manifest, benchmark runner and JSON result schema.
+- Results measure counts, required-field coverage, timestamp validity/ambiguity, errors, duration and memory.
+- Comparisons require the exact same source SHA-256.
+- The current report detects that stored Juntei 1.0.0 contracts do not qualify the pinned Juntei 1.1.0 target.
+- All 55 stored Juntei 1.0.0 CSV templates pass exact and column-order-independent contract recognition, but this is import-contract evidence, not parser parity.
+- Real same-source Juntei/EZ/Plaso fixtures are absent, so all six artifact-family parity cells remain blocked.
+
+### `FLAIR-P3-002` — canonical parser routing (safe current-baseline decision recorded)
+
+- ADR-003 retains IRFlow direct parsing for EVTX, MFT and USN in the current baseline.
+- Plaso remains an import route, not an automatically executed parser.
+- Unqualified raw Prefetch/registry and broader artifact routes remain disabled.
+- Juntei 1.1.0 and individual EZ tools cannot become canonical until their versioned same-source cells and licence gates pass.
+
+### `FLAIR-P3-003` — selected Juntei integration (import-only path implemented; execution blocked)
+
+- Analysts can select an existing Juntei output folder; renderer-supplied paths are rejected unless authorized by the folder picker.
+- Discovery is bounded, skips symbolic links and accepts only CSV files matching an exact stored Juntei output contract.
+- `manifest.csv` is schema-validated and its status/error coverage is summarized without executing its `Command` field.
+- The analyst explicitly selects outputs. FLAIR hashes and copies each selected file into `native-imports/juntei/<package-id>/` before timeline import.
+- The case records the source path, preserved path, SHA-256, package ID, template, reported producer version, contract state and audit event.
+- UTF-16LE output headers, unknown CSV isolation, selection escape rejection and preserved-file provenance are tested.
+- This does **not** invoke or bundle Juntei. The stored contracts target Juntei 1.0.0/main `ad90313`; Juntei 1.1.0 execution remains blocked on refreshed contracts, same-source qualification and RPL-1.5 legal review.
+
+### `FLAIR-P3-008` — MemProcFS engine boundary (architecture accepted; package approval pending)
+
+- ADR-004 pins the engineering target to MemProcFS `v5.19` on Windows x64 while keeping redistribution and execution blocked until the exact archive, full file inventory, hashes, signatures, notices and licence decision are approved.
+- A non-executing package policy validates the exact release/platform, complete manifest inventory and every per-file SHA-256. Missing, extra, changed, duplicate, traversal and symbolic-link entries fail closed.
+- The run-plan builder accepts only regular absolute memory/pagefile inputs and emits an argument array with a unique drive-letter input, forensic mode 4, offline symbols, Python disabled, YARA disabled and FLAIR-owned logging.
+- Metadata schema v4 adds durable mount leases. Allocation skips Windows-occupied and active/stale letters, binds leases to case jobs, and refuses `A:`, `B:` and `C:`. Release requires confirmed drive absence.
+- Orchestrator startup reconciliation releases absent mounts and quarantines a still-present mount as `stale`; stale letters cannot be reused automatically.
+- A first-party native Windows host creates the engine suspended, assigns it to a Job Object with `KILL_ON_JOB_CLOSE`, then resumes it. The supervisor has an explicit `windows-job` mode whose cancellation terminates the host instead of relying on `taskkill`.
+- A native Windows test compiles the source temporarily and verifies that a descendant cannot survive host termination. MemProcFS run plans require this mode and cannot fall back to ordinary process-tree supervision.
+- The native helper also performs offline `WinVerifyTrust` verification without PowerShell or network retrieval. Its own executable is hashed against `flair.windows-bundle/1.0.0` before its verdict is trusted.
+- Package PE files declare either `valid` or explicitly reviewed `unsigned` policy. Observed invalid signatures, hash changes and signature-policy mismatches block run-plan creation.
+- The Windows bundle trust loader rejects architecture drift, unsafe paths, duplicate IDs and mutated helper bytes.
+- Dokany qualification is pinned to `v2.2.0.1000` and checks `dokan2.dll`, `dokan2.sys`, exact file versions, offline signatures, the `Dokan2` service state and current token elevation without modifying the system.
+- Readiness is fail-closed: `missing`, `version-mismatch`, `signature-failed`, `service-not-running`, and `service-query-denied` are distinct. Passing static checks yields only `ready-for-mount-test`, not production approval.
+- A MemProcFS lifecycle controller now composes durable leasing, last-moment collision detection, mandatory Job Object launch, mount readiness, bounded forensic-completion observation, controlled termination, unmount confirmation and lease release.
+- Synthetic lifecycle tests cover success, analyst cancellation, early engine exit, mount timeout, a surviving stale drive and attempts to bypass Job Object containment. A stale drive is quarantined rather than reused.
+- `FLAIR-P3-008b-01` pins the MemProcFS v5.19 forensic CSV boundary to upstream source-defined headers for processes, modules, handles and network records. Completion requires documented progress `100`, all four validated regular files and two unchanged observations.
+- Raw CSV bytes are copied and SHA-256 re-verified before the lifecycle stops the engine. The preservation manifest retains observed headers and appended unknown columns; missing, reordered, truncated, linked or copy-mutated output fails closed.
+- `FLAIR-P3-008b-02` adds metadata schema v5 and bounded streaming normalization for the four preserved CSVs. Stable image/run/source and record IDs, EPROCESS-aware process identity, typed address/port/time fields, raw/unmapped values and file/row locators are retained.
+- PID-based module, handle and network links resolve only when exactly one process matches. Orphan and ambiguous joins, invalid timestamps and fallback addresses are explicit run coverage warnings. Cancellation removes partial typed/source rows and records a failed run.
+- No MemProcFS, MemProcFS-Analyzer or Dokany bytes were downloaded, installed, bundled or executed. Actual execution remains blocked until the helper and engine package are built for the release architecture, entered into production manifests, and a bounded mount/unmount/crash matrix passes.
 
 ## Implemented and verified
 
@@ -31,22 +79,61 @@ node --test tests/flair-phase1-foundation.test.js tests/flair-phase2-orchestrato
 
 pnpm run build:renderer
 passed (existing main-chunk size warning remains)
+
+node --test tests/flair-phase3-parser-parity.test.js tests/juntei-templates.test.js tests/flair-phase3-imports.test.js tests/plaso-parser.test.js
+25 passed, 0 failed
+
+node --test tests/flair-phase3-juntei-import.test.js tests/flair-phase3-parser-parity.test.js tests/juntei-templates.test.js
+19 passed, 0 failed
+
+node --test tests/flair-phase3-memprocfs-policy.test.js
+6 passed, 0 failed
+
+node --test tests/flair-phase3-memprocfs-mount-leases.test.js tests/flair-phase3-memprocfs-policy.test.js
+12 passed, 0 failed
+
+node --test tests/flair-phase3-windows-job-host.test.js tests/flair-phase3-memprocfs-mount-leases.test.js tests/flair-phase3-memprocfs-policy.test.js
+15 passed, 0 failed
+
+node --test tests/flair-phase3-windows-bundle-trust.test.js tests/flair-phase3-authenticode.test.js tests/flair-phase3-memprocfs-policy.test.js tests/flair-phase3-memprocfs-mount-leases.test.js tests/flair-phase3-windows-job-host.test.js
+22 passed, 0 failed
+
+node --test tests/flair-phase3-dokany-qualification.test.js tests/flair-phase3-windows-bundle-trust.test.js tests/flair-phase3-authenticode.test.js tests/flair-phase3-memprocfs-policy.test.js tests/flair-phase3-memprocfs-mount-leases.test.js tests/flair-phase3-windows-job-host.test.js
+25 passed, 0 failed
+
+node --test tests/flair-phase3-memprocfs-lifecycle.test.js tests/flair-phase3-dokany-qualification.test.js tests/flair-phase3-windows-bundle-trust.test.js tests/flair-phase3-authenticode.test.js tests/flair-phase3-memprocfs-policy.test.js tests/flair-phase3-memprocfs-mount-leases.test.js tests/flair-phase3-windows-job-host.test.js
+31 passed, 0 failed
+
+node --test tests/flair-phase3-memprocfs-output-contract.test.js tests/flair-phase3-memprocfs-lifecycle.test.js
+13 passed, 0 failed
+
+Phase 1-3 targeted regression suite before typed normalization
+89 passed, 0 failed
+
+node --test tests/flair-phase3-memprocfs-normalizer.test.js tests/flair-phase3-memprocfs-output-contract.test.js tests/flair-phase3-memprocfs-mount-leases.test.js
+18 passed, 0 failed
+
+Phase 1-3 targeted regression suite including typed normalization
+95 passed, 0 failed
+
+pnpm run benchmark:parser-parity
+benchmark executed successfully; qualification state is blocked on declared evidence gaps
 ```
 
 The Phase 3 tests cover source preservation, hashing, malformed JSONL isolation, stable/idempotent imports, unmapped fields, severity/timestamp normalization and unknown Plaso version refusal.
 
 ## Still open
 
-- `FLAIR-P3-001` and `FLAIR-P3-002`: build the real IRFlow/Juntei/EZ/Plaso artifact fixture benchmark and issue the final canonical-parser ADR.
-- `FLAIR-P3-003` through `P3-005`: no Juntei, EZ Tools, or Chainsaw adapter is implemented.
+- Complete `FLAIR-P3-001` with redistributable same-source IRFlow/Juntei/EZ/Plaso fixtures. Revise `FLAIR-P3-002` only if those results justify a parser switch.
+- Complete `FLAIR-P3-003` execution only after Juntei 1.1.0 contract refresh, same-source fixtures and RPL approval. `P3-004` and `P3-005` EZ/Chainsaw adapters remain unimplemented.
 - Complete `FLAIR-P3-006` with redistributable old/new/malformed/truncated Plaso fixtures and measured large-file coverage.
-- `FLAIR-P3-007` through `P3-008g`: Volatility and the FLAIR-owned MemProcFS subsystem remain unimplemented. `MemProcFS.exe` packaging, AGPL boundary, required DLLs/Dokany, privileges and crash isolation remain release gates.
+- `FLAIR-P3-007` and the remaining `P3-008a` through `P3-008g` work: Volatility and the executable/VAD-recovery/analytics/UI portions of the FLAIR-owned MemProcFS subsystem remain unimplemented. Core preserved-CSV normalization is implemented, but actual release builds/manifests, real-output fixtures and isolated mount/unmount/crash/privilege tests remain release gates.
 - `FLAIR-P3-010`, `P3-011`, `P3-014`, and `P3-016`: tool-specific THOR, Autoruns/Registry Hunter, Triager and RegRipper import profiles still need real vendor/sample schemas. The generic importer must not be described as semantic qualification for those tools.
 - `FLAIR-P3-012`, `P3-013`, and `P3-015`: reusable artifact details, collection-profile qualification, and bulk_extractor qualification remain open.
 - Full packaged-Electron validation remains blocked by the pre-existing runtime smoke failure documented in Phase 2.
 
 ## Verified findings versus assumptions
 
-Verified in code/tests: schema v3 migration, immutable copy/hash verification, supported formats, field preservation, stable IDs, idempotency, timestamp behavior, renderer compilation, and unknown Plaso rejection.
+Verified in code/tests: schema v3 scanner migration, schema v4 mount-lease migration/reconciliation, schema v5 typed memory migration, immutable copy/hash verification, supported formats, field preservation, stable IDs, idempotency, timestamp behavior, renderer compilation, unknown Plaso rejection, synthetic MemProcFS completion stability, v5.19 core-header rejection, pre-unmount output preservation and typed core-memory normalization.
 
-Unverified: third-party output schemas beyond synthetic fixtures, production-scale scanner imports, UTF-16 scanner exports, nested-field unmapped reconstruction, real 20260512 regression corpus redistribution, MemProcFS packaging and every remaining third-party licence/runtime decision.
+Unverified: third-party output behavior beyond synthetic fixtures, production-scale scanner or memory imports, UTF-16 scanner exports, nested-field unmapped reconstruction, real 20260512 regression corpus redistribution, the exact MemProcFS v5.19 Windows archive/inventory/signatures, real v5.19 CSV bytes, live Dokany mount/unmount/crash behavior, and every remaining third-party licence/runtime decision.

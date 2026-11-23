@@ -152,7 +152,7 @@ test("an imported Juntei CSV gets exactly the template's timestamp columns", { s
 });
 
 test("the Juntei Templates page lists every template and its timestamp columns", () => {
-  const page = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "docs", "reference", "juntei-templates.md"), "utf8");
+  const page = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "docs", "reference", "juntei-templates.md"), "utf8").replace(/\r\n/g, "\n");
   for (const t of T) {
     const row = page.split("\n").find((l) => l.startsWith(`| ${t.name} |`));
     assert.ok(row, `${t.name} has a row`);

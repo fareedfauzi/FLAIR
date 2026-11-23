@@ -1,0 +1,101 @@
+{
+  "schema": "flair.parser-qualification-manifest/1.0.0",
+  "updatedAtUtc": "2026-11-23T00:00:00.000Z",
+  "baseline": {
+    "repository": "Yamato-Security/irflow-timeline-windows",
+    "commit": "56017798bf5f539bdefb8be8c15f7a2dd61f1437"
+  },
+  "tools": {
+    "juntei": {
+      "version": "1.1.0",
+      "commit": "c6377419fa7b839e616500da43002176aeaef626",
+      "licence": "RPL-1.5",
+      "redistributionState": "blocked-pending-legal-review"
+    },
+    "plaso": {
+      "commit": "5324758ecb167382c1a748dc77b43e36081b8150",
+      "licence": "Apache-2.0",
+      "executionState": "import-only"
+    },
+    "ez-tools": {
+      "version": null,
+      "commit": null,
+      "licence": "per-tool-review-required",
+      "executionState": "unqualified"
+    }
+  },
+  "artifacts": [
+    {
+      "id": "windows.evtx",
+      "requiredFields": ["timestamp", "event_id", "channel", "computer"],
+      "timestampFields": ["timestamp"],
+      "candidates": [
+        { "parserId": "irflow.evtx", "version": "56017798", "evidenceState": "completed", "evidencePath": "tests/evtx-schema.test.js" },
+        { "parserId": "juntei.evtx", "version": "1.1.0", "evidenceState": "missing-same-source-fixture" },
+        { "parserId": "ez.evtxecmd", "version": null, "evidenceState": "unqualified-version" },
+        { "parserId": "plaso.winevtx", "version": "20230327", "evidenceState": "output-import-only", "evidencePath": "tests/plaso-parser.test.js" }
+      ]
+    },
+    {
+      "id": "ntfs.mft",
+      "requiredFields": ["entry", "sequence", "path", "size"],
+      "timestampFields": ["created", "modified"],
+      "candidates": [
+        { "parserId": "irflow.mft", "version": "56017798", "evidenceState": "completed", "evidencePath": "tests/mft-ads-parse.test.js" },
+        { "parserId": "juntei.mft", "version": "1.1.0", "evidenceState": "stale-output-contract", "evidencePath": "electron/juntei-templates.json" },
+        { "parserId": "ez.mftecmd", "version": null, "evidenceState": "unqualified-version" },
+        { "parserId": "plaso.mft", "version": "20230327", "evidenceState": "missing-same-source-fixture" }
+      ]
+    },
+    {
+      "id": "ntfs.usn",
+      "requiredFields": ["timestamp", "file_reference", "reason", "name"],
+      "timestampFields": ["timestamp"],
+      "candidates": [
+        { "parserId": "irflow.usn", "version": "56017798", "evidenceState": "unit-only", "evidencePath": "tests/usn-source-info.test.js" },
+        { "parserId": "juntei.usn", "version": "1.1.0", "evidenceState": "stale-output-contract", "evidencePath": "electron/juntei-templates.json" },
+        { "parserId": "ez.mftecmd", "version": null, "evidenceState": "unqualified-version" },
+        { "parserId": "plaso.usnjrnl", "version": "20230327", "evidenceState": "missing-same-source-fixture" }
+      ]
+    },
+    {
+      "id": "windows.prefetch",
+      "requiredFields": ["executable", "run_count", "last_run"],
+      "timestampFields": ["last_run"],
+      "candidates": [
+        { "parserId": "juntei.prefetch", "version": "1.1.0", "evidenceState": "stale-output-contract", "evidencePath": "electron/juntei-templates.json" },
+        { "parserId": "ez.pecmd", "version": null, "evidenceState": "unqualified-version" },
+        { "parserId": "plaso.prefetch", "version": "20230327", "evidenceState": "missing-same-source-fixture" }
+      ]
+    },
+    {
+      "id": "windows.registry",
+      "requiredFields": ["hive", "key_path", "value_name", "value_data"],
+      "timestampFields": ["key_last_write"],
+      "candidates": [
+        { "parserId": "juntei.registry", "version": "1.1.0", "evidenceState": "stale-output-contract", "evidencePath": "electron/juntei-templates.json" },
+        { "parserId": "ez.recmd", "version": null, "evidenceState": "unqualified-version" },
+        { "parserId": "regripper", "version": null, "evidenceState": "unqualified-version" },
+        { "parserId": "plaso.registry", "version": "20230327", "evidenceState": "missing-same-source-fixture" }
+      ]
+    },
+    {
+      "id": "windows.execution-and-user-artifacts",
+      "requiredFields": ["artifact_type", "source_path"],
+      "timestampFields": ["timestamp"],
+      "candidates": [
+        { "parserId": "juntei.broad", "version": "1.1.0", "evidenceState": "stale-output-contract", "evidencePath": "electron/juntei-templates.json" },
+        { "parserId": "ez.selected", "version": null, "evidenceState": "unqualified-version" },
+        { "parserId": "plaso.selected", "version": "20230327", "evidenceState": "missing-same-source-fixture" }
+      ]
+    }
+  ],
+  "cases": [
+    { "id": "FLAIR-QC-EVTX-001", "artifactId": "windows.evtx", "conditions": ["positive", "malformed", "truncated", "unsupported-version"], "fixtureState": "missing-redistributable-same-source-set" },
+    { "id": "FLAIR-QC-MFT-001", "artifactId": "ntfs.mft", "conditions": ["positive", "malformed", "truncated", "unsupported-version"], "fixtureState": "missing-redistributable-same-source-set" },
+    { "id": "FLAIR-QC-USN-001", "artifactId": "ntfs.usn", "conditions": ["positive", "malformed", "truncated", "unsupported-version"], "fixtureState": "missing-redistributable-same-source-set" },
+    { "id": "FLAIR-QC-PF-001", "artifactId": "windows.prefetch", "conditions": ["positive", "malformed", "truncated", "unsupported-version"], "fixtureState": "missing" },
+    { "id": "FLAIR-QC-REG-001", "artifactId": "windows.registry", "conditions": ["positive", "malformed", "truncated", "transaction-log-replay"], "fixtureState": "missing" },
+    { "id": "FLAIR-QC-BROAD-001", "artifactId": "windows.execution-and-user-artifacts", "conditions": ["positive", "malformed", "truncated", "unsupported-version"], "fixtureState": "missing" }
+  ]
+}

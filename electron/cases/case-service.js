@@ -10,6 +10,7 @@ const { DurableOrchestrator } = require("../orchestrator/orchestrator");
 const { JobStore } = require("../orchestrator/job-store");
 const { ToolTrustService } = require("../tools/tool-trust-service");
 const { ScannerResultImporter, inspectScannerSource } = require("../imports/scanner-result-importer");
+const { discoverJunteiPackage, preserveJunteiPackage } = require("../imports/juntei-package-importer");
 
 class CaseService {
   constructor({ userDataPath, onProcessingChange = () => {} }) {
@@ -212,6 +213,20 @@ class CaseService {
   listScannerRecords(importId, options = {}) {
     if (!this.active || !this.db) return [];
     return new ScannerResultImporter({ db: this.db, caseId: this.active.manifest.case_id, workspacePath: this.active.workspacePath }).listRecords(importId, options);
+  }
+
+  inspectJunteiPackage(rootPath, options = {}) {
+    if (!this.active || !this.db) throw new Error("No case is open");
+    return discoverJunteiPackage(rootPath, options);
+  }
+
+  async importJunteiPackage(rootPath, { reportedVersion = null, selectedRelativePaths = [] } = {}) {
+    this.requireWritable();
+    const discovery = await discoverJunteiPackage(rootPath, { reportedVersion });
+    return preserveJunteiPackage({
+      db: this.db, caseId: this.active.manifest.case_id, workspacePath: this.active.workspacePath,
+      discovery, selectedRelativePaths,
+    });
   }
 
   addAsset(payload) {

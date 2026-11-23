@@ -8,6 +8,7 @@ const { ToolTrustService } = require("../tools/tool-trust-service");
 const { hayabusaAdapter } = require("../tools/adapters/hayabusa");
 const { takajoAdapter } = require("../tools/adapters/takajo");
 const { uuidV7 } = require("../cases/ids");
+const { MountLeaseStore } = require("../memory/mount-lease-store");
 
 class DurableOrchestrator {
   constructor({ db, caseId, workspacePath, onChange = () => {}, capacity }) {
@@ -18,10 +19,12 @@ class DurableOrchestrator {
     this.scheduler = new ResourceScheduler(capacity);
     this.outputs = new NativeOutputStore(db, workspacePath);
     this.tools = new ToolTrustService(db);
+    this.mountLeases = new MountLeaseStore(db, caseId);
     this.adapters = new Map([[hayabusaAdapter.contract.id, hayabusaAdapter], [takajoAdapter.contract.id, takajoAdapter]]);
     this.running = new Map();
     this.onChange = onChange;
     this.store.recoverInterrupted();
+    this.mountLeases.reconcileOnStartup();
   }
 
   submit({ adapterId, input, config = {}, executablePath, executableSha256, dependencies = [], priority = 0 }) {

@@ -191,7 +191,16 @@ native_outputs(
   size_bytes, sha256, created_at_utc, validation_status,
   immutable_at_utc NULL
 )
+
+memory_mount_leases(
+  lease_id PK, case_id FK, job_id FK NULL,
+  mount_letter, state, owner_pid NULL,
+  acquired_at_utc, updated_at_utc, released_at_utc NULL,
+  details_json
+)
 ```
+
+`memory_mount_leases` is durable control-plane state, not forensic evidence. Active and stale leases have a conditional unique constraint on `mount_letter`. Startup reconciliation releases a lease only when the drive is absent; a drive still present after restart is quarantined as `stale` and cannot be reused. The engine runner must still probe the drive immediately before spawn and after termination because the database cannot prevent an unrelated Windows process from claiming a drive letter.
 
 Never store secrets in `argv_json` or environment metadata. Adapters mark sensitive arguments and persist a redacted form plus a one-way configuration fingerprint.
 
@@ -389,6 +398,10 @@ memory_analysis_findings(memory_analysis_finding_id PK, memory_run_id FK,
 ```
 
 Engine findings and FLAIR findings are deliberately separate. A MemProcFS `PE_INJECT` observation remains attributed to its engine/module; a FLAIR parent/child anomaly is attributed to the FLAIR algorithm. Correlation may link them, but normalization must not present one as the other.
+
+Before typed memory rows are committed, FLAIR preserves the validated native source set under a versioned `flair.memprocfs-preserved-output/1.0.0` manifest. Each entry records `name`, `sizeBytes`, `sha256`, the observed header and `extraColumns`; the package records the pinned engine and `memprocfs-forensic-csv/v5.19` contract. Preservation happens while the VFS mount still exists and the lifecycle cannot terminate the engine until the callback succeeds.
+
+Metadata schema v5 implements `memory_images`, `memory_analysis_runs`, `memory_source_files`, `memory_processes`, `memory_modules`, `memory_handles`, and `memory_network`. The implemented typed tables add `raw_fields_json` and `unmapped_json` to the conceptual model above and retain `source_pid` when a module, handle or network row cannot be linked uniquely to a process. `memory_source_files` binds each input name to its preserved path, SHA-256, observed header and appended columns. Run coverage records orphan joins, ambiguous PIDs, invalid timestamps and invalid addresses. VAD/region, engine-finding and FLAIR-analysis-finding tables remain planned rather than implemented.
 
 Recovered files and artifacts use the ordinary evidence/artifact model with `derived_from_memory_image_id`, virtual address/VFS locator, extraction hash and memory run. Recovered EVTX sent to Hayabusa therefore traces through: detection -> recovered EVTX -> memory run -> original dump. Coverage records enumerate unavailable symbols, failed modules, unsupported structures, skipped YARA regions and truncated extraction.
 

@@ -145,6 +145,55 @@ const scannerFieldLabels = {
   severity: "Severity", title: "Title", message: "Message", category: "Category",
 };
 
+function JunteiPackageImport() {
+  const [rootPath, setRootPath] = useState("");
+  const [reportedVersion, setReportedVersion] = useState("");
+  const [inspection, setInspection] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const inspect = async (root = rootPath) => {
+    setError(""); setStatus("");
+    try {
+      if (!root) throw new Error("Select a Juntei output folder first");
+      const result = unwrap(await window.tle.inspectJunteiPackage(root, reportedVersion.trim() || null));
+      setInspection(result);
+      setSelected(result.recognized.filter((item) => item.templateName !== "Juntei auto-parse Manifest").map((item) => item.relativePath));
+    } catch (err) { setError(err.message); }
+  };
+  const importPackage = async () => {
+    setError(""); setStatus("");
+    try {
+      const result = unwrap(await window.tle.importJunteiPackage({ rootPath, reportedVersion: reportedVersion.trim() || null, selectedRelativePaths: selected }));
+      setStatus(`Preserved ${result.items.length} validated files and queued ${result.enqueued} timeline imports.`);
+    } catch (err) { setError(err.message); }
+  };
+  const toggle = (relativePath) => setSelected((current) => current.includes(relativePath) ? current.filter((item) => item !== relativePath) : [...current, relativePath]);
+  return <div style={{ background: palette.panel, border: `1px solid ${palette.border}`, borderRadius: 9, padding: 14, marginBottom: 16 }}>
+    <h2 style={{ margin: "0 0 6px", fontSize: 17 }}>Existing Juntei output package</h2>
+    <p style={{ color: palette.muted, marginTop: 0, fontSize: 12 }}>Import only. FLAIR does not start or bundle Juntei. Each selected CSV is schema-validated, hashed and copied into the case before timeline import.</p>
+    {error && <div role="alert" style={{ color: palette.danger, marginBottom: 8 }}>{error}</div>}
+    {status && <div style={{ color: "#79d79b", marginBottom: 8 }}>{status}</div>}
+    <div style={{ display: "grid", gridTemplateColumns: "160px 1fr auto auto", gap: 8 }}>
+      <input value={reportedVersion} onChange={(event) => setReportedVersion(event.target.value)} placeholder="Producer version, if known" style={{ background: palette.panel2, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 6, padding: 8 }} />
+      <input value={rootPath} readOnly placeholder="Juntei output folder" style={{ background: palette.panel2, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 6, padding: 8 }} />
+      <Button onClick={async () => { const root = unwrap(await window.tle.selectJunteiPackage()); if (root) { setRootPath(root); await inspect(root); } }}>Select folder…</Button>
+      <Button disabled={!rootPath} onClick={() => inspect()}>Reinspect</Button>
+    </div>
+    {inspection && <div style={{ marginTop: 12, borderTop: `1px solid ${palette.border}`, paddingTop: 10 }}>
+      <div style={{ color: inspection.contractState === "contract-version-match" ? "#79d79b" : palette.accent, fontSize: 12 }}>
+        {inspection.recognized.length} validated CSV files · {inspection.contractState} · target remains Juntei {inspection.qualificationTarget.version}
+      </div>
+      {inspection.warnings.map((warning) => <div key={warning} style={{ color: palette.accent, fontSize: 12, marginTop: 5 }}>{warning}</div>)}
+      {inspection.manifest && <div style={{ color: palette.muted, fontSize: 12, marginTop: 5 }}>Manifest: {inspection.manifest.rowCount} rows · {inspection.manifest.errors.length} reported errors</div>}
+      <div style={{ maxHeight: 220, overflow: "auto", marginTop: 8, border: `1px solid ${palette.border}`, borderRadius: 6 }}>
+        {inspection.recognized.filter((item) => item.templateName !== "Juntei auto-parse Manifest").map((item) => <label key={item.relativePath} style={{ display: "grid", gridTemplateColumns: "24px 220px 1fr", gap: 6, padding: "7px 9px", borderTop: `1px solid ${palette.border}`, fontSize: 12 }}><input type="checkbox" checked={selected.includes(item.relativePath)} onChange={() => toggle(item.relativePath)} /><span>{item.templateName}</span><span style={{ color: palette.muted }}>{item.relativePath}</span></label>)}
+      </div>
+      <div style={{ marginTop: 10, display: "flex", gap: 8 }}><Button onClick={() => setSelected(inspection.recognized.filter((item) => item.templateName !== "Juntei auto-parse Manifest").map((item) => item.relativePath))}>Select all</Button><Button onClick={() => setSelected([])}>Clear</Button><Button primary disabled={!selected.length} onClick={importPackage}>Preserve and import selected</Button></div>
+    </div>}
+  </div>;
+}
+
 function ScannerImports() {
   const [filePath, setFilePath] = useState("");
   const [toolName, setToolName] = useState("");
@@ -179,6 +228,7 @@ function ScannerImports() {
   return <section style={{ padding: 24 }}>
     <h1 style={{ marginTop: 0 }}>Scanner result imports</h1>
     <p style={{ color: palette.muted }}>Bring in existing CSV, JSON, or JSONL results. FLAIR preserves the original file and keeps fields that are not mapped.</p>
+    <JunteiPackageImport />
     {error && <div role="alert" style={{ color: palette.danger, border: `1px solid ${palette.danger}`, padding: 10, borderRadius: 7, marginBottom: 12 }}>{error}</div>}
     <div style={{ background: palette.panel, border: `1px solid ${palette.border}`, borderRadius: 9, padding: 14 }}>
       <div style={{ display: "grid", gridTemplateColumns: "180px 1fr auto", gap: 8 }}>

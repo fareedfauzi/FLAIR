@@ -232,6 +232,155 @@ const METADATA_MIGRATIONS = Object.freeze([
       CREATE INDEX scanner_records_severity_idx ON scanner_records(severity);
     `,
   },
+  {
+    version: 4,
+    name: "memory-mount-leases",
+    sql: `
+      CREATE TABLE memory_mount_leases (
+        lease_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        job_id TEXT REFERENCES processing_jobs(job_id),
+        mount_letter TEXT NOT NULL CHECK(length(mount_letter)=1),
+        state TEXT NOT NULL CHECK(state IN ('leased','mounted','releasing','released','stale')),
+        owner_pid INTEGER,
+        acquired_at_utc TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL,
+        released_at_utc TEXT,
+        details_json TEXT NOT NULL DEFAULT '{}'
+      );
+      CREATE UNIQUE INDEX memory_mount_leases_active_letter_idx
+        ON memory_mount_leases(mount_letter)
+        WHERE state IN ('leased','mounted','releasing','stale');
+      CREATE INDEX memory_mount_leases_case_state_idx ON memory_mount_leases(case_id, state, acquired_at_utc);
+      CREATE INDEX memory_mount_leases_job_idx ON memory_mount_leases(job_id);
+    `,
+  },
+  {
+    version: 5,
+    name: "typed-memory-analysis",
+    sql: `
+      CREATE TABLE memory_images (
+        memory_image_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        evidence_id TEXT NOT NULL REFERENCES evidence_items(evidence_id),
+        asset_id TEXT REFERENCES assets(asset_id),
+        image_format TEXT NOT NULL,
+        architecture TEXT,
+        os_family TEXT NOT NULL DEFAULT 'Windows',
+        os_version TEXT,
+        build_number TEXT,
+        acquisition_time_utc TEXT,
+        image_sha256 TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(case_id, evidence_id, image_sha256)
+      );
+      CREATE TABLE memory_analysis_runs (
+        memory_run_id TEXT PRIMARY KEY,
+        memory_image_id TEXT NOT NULL REFERENCES memory_images(memory_image_id),
+        job_id TEXT REFERENCES processing_jobs(job_id),
+        engine_id TEXT NOT NULL,
+        engine_version TEXT NOT NULL,
+        engine_sha256 TEXT NOT NULL,
+        execution_mode TEXT NOT NULL,
+        engine_package_manifest_sha256 TEXT NOT NULL,
+        output_contract_id TEXT NOT NULL,
+        configuration_sha256 TEXT NOT NULL,
+        preserved_output_root TEXT NOT NULL,
+        started_at_utc TEXT NOT NULL,
+        completed_at_utc TEXT,
+        status TEXT NOT NULL CHECK(status IN ('importing','completed','failed')),
+        coverage_json TEXT NOT NULL DEFAULT '{}',
+        counts_json TEXT NOT NULL DEFAULT '{}',
+        warning_count INTEGER NOT NULL DEFAULT 0,
+        error_count INTEGER NOT NULL DEFAULT 0,
+        error_json TEXT
+      );
+      CREATE INDEX memory_runs_image_status_idx ON memory_analysis_runs(memory_image_id, status, started_at_utc);
+      CREATE TABLE memory_source_files (
+        memory_source_file_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        preserved_path TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        header_json TEXT NOT NULL,
+        extra_columns_json TEXT NOT NULL DEFAULT '[]',
+        UNIQUE(memory_run_id, name)
+      );
+      CREATE TABLE memory_processes (
+        memory_process_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        asset_id TEXT REFERENCES assets(asset_id),
+        process_object_address TEXT NOT NULL,
+        pid INTEGER NOT NULL,
+        parent_pid INTEGER,
+        create_time_utc TEXT,
+        exit_time_utc TEXT,
+        image_name TEXT NOT NULL,
+        image_path TEXT,
+        command_line TEXT,
+        user_identity TEXT,
+        integrity_level TEXT,
+        wow64 INTEGER,
+        state TEXT,
+        source_locator TEXT NOT NULL,
+        raw_fields_json TEXT NOT NULL,
+        unmapped_json TEXT NOT NULL DEFAULT '{}',
+        UNIQUE(memory_run_id, process_object_address)
+      );
+      CREATE INDEX memory_processes_run_pid_idx ON memory_processes(memory_run_id, pid);
+      CREATE TABLE memory_modules (
+        memory_module_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        memory_process_id TEXT REFERENCES memory_processes(memory_process_id),
+        source_pid INTEGER,
+        base_address TEXT NOT NULL,
+        size_bytes INTEGER,
+        module_name TEXT NOT NULL,
+        path TEXT,
+        wow64 INTEGER,
+        source_locator TEXT NOT NULL,
+        raw_fields_json TEXT NOT NULL,
+        unmapped_json TEXT NOT NULL DEFAULT '{}'
+      );
+      CREATE INDEX memory_modules_process_idx ON memory_modules(memory_process_id, base_address);
+      CREATE TABLE memory_handles (
+        memory_handle_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        memory_process_id TEXT REFERENCES memory_processes(memory_process_id),
+        source_pid INTEGER,
+        handle_value TEXT NOT NULL,
+        object_address TEXT,
+        object_type TEXT,
+        object_name TEXT,
+        granted_access TEXT,
+        source_locator TEXT NOT NULL,
+        raw_fields_json TEXT NOT NULL,
+        unmapped_json TEXT NOT NULL DEFAULT '{}'
+      );
+      CREATE INDEX memory_handles_process_idx ON memory_handles(memory_process_id, handle_value);
+      CREATE TABLE memory_network (
+        memory_network_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        memory_process_id TEXT REFERENCES memory_processes(memory_process_id),
+        source_pid INTEGER,
+        protocol TEXT NOT NULL,
+        local_address TEXT,
+        local_port INTEGER,
+        remote_address TEXT,
+        remote_port INTEGER,
+        state TEXT,
+        create_time_utc TEXT,
+        object_address TEXT,
+        source_locator TEXT NOT NULL,
+        raw_fields_json TEXT NOT NULL,
+        unmapped_json TEXT NOT NULL DEFAULT '{}'
+      );
+      CREATE INDEX memory_network_run_time_idx ON memory_network(memory_run_id, create_time_utc);
+      CREATE INDEX memory_network_process_idx ON memory_network(memory_process_id);
+    `,
+  },
 ]);
 
 function migrateMetadata(dbPath, { migrations = METADATA_MIGRATIONS, open = openSqlite } = {}) {

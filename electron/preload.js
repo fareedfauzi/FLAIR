@@ -46,6 +46,9 @@ contextBridge.exposeInMainWorld("tle", {
   importScannerResults: (payload) => ipcRenderer.invoke("scanner-import-run", payload),
   listScannerImports: () => ipcRenderer.invoke("scanner-import-list"),
   listScannerRecords: (importId, options) => ipcRenderer.invoke("scanner-import-records", { importId, ...(options || {}) }),
+  selectJunteiPackage: () => ipcRenderer.invoke("juntei-package-select"),
+  inspectJunteiPackage: (rootPath, reportedVersion) => ipcRenderer.invoke("juntei-package-inspect", { rootPath, reportedVersion }),
+  importJunteiPackage: (payload) => ipcRenderer.invoke("juntei-package-import", payload),
   // File operations
   openFileDialog: () => ipcRenderer.invoke("open-file-dialog"),
   openAiSource: (filePath, lineNumber) => ipcRenderer.invoke("open-ai-source", { filePath, lineNumber }),

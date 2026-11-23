@@ -22,6 +22,7 @@ const registerTriageHandlers = require("./triage-handlers");
 const registerCaseHandlers = require("./case-handlers");
 const registerProcessingHandlers = require("./processing-handlers");
 const registerScannerImportHandlers = require("./scanner-import-handlers");
+const registerJunteiPackageHandlers = require("./juntei-package-handlers");
 
 function registerAll(safeHandle, safeSend, context) {
   registerQueryHandlers(safeHandle, safeSend, context);
@@ -38,6 +39,7 @@ function registerAll(safeHandle, safeSend, context) {
   registerCaseHandlers(safeHandle, safeSend, context);
   registerProcessingHandlers(safeHandle, safeSend, context);
   registerScannerImportHandlers(safeHandle, safeSend, context);
+  registerJunteiPackageHandlers(safeHandle, safeSend, context);
 }
 
 module.exports = { registerAll };

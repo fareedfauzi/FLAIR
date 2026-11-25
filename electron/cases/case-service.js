@@ -11,6 +11,8 @@ const { JobStore } = require("../orchestrator/job-store");
 const { ToolTrustService } = require("../tools/tool-trust-service");
 const { ScannerResultImporter, inspectScannerSource } = require("../imports/scanner-result-importer");
 const { discoverJunteiPackage, preserveJunteiPackage } = require("../imports/juntei-package-importer");
+const { inspectToolProfileSource, listToolProfiles, recordToolProfileImport } = require("../imports/tool-profile-importer");
+const { analyzeMemoryRun, listMemoryInvestigation } = require("../memory/memory-analytics");
 
 class CaseService {
   constructor({ userDataPath, onProcessingChange = () => {} }) {
@@ -214,6 +216,35 @@ class CaseService {
     if (!this.active || !this.db) return [];
     return new ScannerResultImporter({ db: this.db, caseId: this.active.manifest.case_id, workspacePath: this.active.workspacePath }).listRecords(importId, options);
   }
+
+  listToolProfiles() { return listToolProfiles(); }
+
+  inspectToolProfileSource(profileId, filePath) {
+    if (!this.active || !this.db) throw new Error("No case is open");
+    return inspectToolProfileSource(profileId, path.resolve(filePath || ""));
+  }
+
+  async importToolProfileResults(payload = {}) {
+    this.requireWritable();
+    const inspection = await this.inspectToolProfileSource(payload.profileId, payload.filePath);
+    const result = await this.importScannerResults({
+      filePath: payload.filePath, toolName: inspection.profile.name, toolVersion: payload.producerVersion || null,
+      format: inspection.format, mapping: payload.mapping || inspection.suggestedMapping,
+    });
+    const toolProfileImportId = recordToolProfileImport(this.db, {
+      caseId: this.active.manifest.case_id, profileId: payload.profileId, producerVersion: payload.producerVersion,
+      scannerImportId: result.scannerImportId, qualificationState: inspection.qualificationState,
+      details: { taskId: inspection.profile.taskId, sourceSha256: result.sha256 },
+    });
+    return { ...result, toolProfileImportId, qualificationState: inspection.qualificationState };
+  }
+
+  listMemoryInvestigation(options = {}) {
+    if (!this.active || !this.db) return { runs: [], selectedRunId: null, processes: [], findings: [], coverage: {} };
+    return listMemoryInvestigation(this.db, this.active.manifest.case_id, options);
+  }
+
+  analyzeMemoryRun(memoryRunId) { this.requireWritable(); return analyzeMemoryRun(this.db, memoryRunId); }
 
   inspectJunteiPackage(rootPath, options = {}) {
     if (!this.active || !this.db) throw new Error("No case is open");

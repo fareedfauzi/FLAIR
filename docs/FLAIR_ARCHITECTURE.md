@@ -1,6 +1,6 @@
 # FLAIR Architecture Assessment and Target Design
 
-Status: planning baseline, 2026-11-22. No implementation is included.
+Status: planning baseline with implemented Phase 1–3 slices, updated 2026-11-23. Sections labelled verified describe the pinned source baseline; implemented additions are called out explicitly and do not imply third-party release qualification.
 
 ## 1. Evidence standard and scope
 
@@ -297,4 +297,22 @@ Unverified until implementation spikes:
 - legal acceptability of bundling reciprocal/copyleft/non-commercial tools;
 - stable schemas for proprietary scanner outputs;
 - exact migration path from future user-created IRFlow sessions to FLAIR cases.
+
+## 13. Implemented Phase 3 integration slice
+
+The consolidated Phase 3 tool layer now has three hard-separated paths:
+
+```text
+                         +--> managed external plan --> trust/hash approval --> durable supervisor
+Selected profile --------+--> import-only -----------> preserve/hash --------> canonical records
+                         +--> profile-only ----------> blocked with reason
+
+MemProcFS typed run --> process/VAD/network joins --> versioned findings --> Memory workspace
+                    +--> recovered artifact route --> preserved-root check --> canonical parser queue
+                    +--> optional YARA policy ------> explicit local rules; disabled by default
+```
+
+The profile catalog and validator are implemented in [`qualification/phase3-tool-profiles-v1.json`](../qualification/phase3-tool-profiles-v1.json) and [`electron/tools/phase3-profile-catalog.js`](../electron/tools/phase3-profile-catalog.js). Schema v7 stores profile attribution, explainable memory findings, and recovered-artifact routing. The UI consumes only narrow case-service/IPC methods and uses one provenance-aware detail component for scanner and memory artifacts ([`electron/ipc/phase3-integration-handlers.js`](../electron/ipc/phase3-integration-handlers.js), [`src/components/ArtifactDetailPanel.jsx`](../src/components/ArtifactDetailPanel.jsx)).
+
+This slice does not broaden trust: no profile downloads a tool, rules, symbols, or signatures; import-only tools cannot reach process execution; unknown recovered file types remain unsupported; and a profile contract is not evidence that a producer version has passed real-corpus qualification. The exact task-by-task implementation/release-gate split is maintained in [`PHASE3_IMPLEMENTATION_STATUS.md`](PHASE3_IMPLEMENTATION_STATUS.md).
 

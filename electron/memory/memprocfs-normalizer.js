@@ -5,11 +5,13 @@ const csv = require("csv-parser");
 const { sourceRecordId } = require("../normalize/provenance");
 const { transaction } = require("../storage/sqlite");
 const { hashFileReadOnly } = require("../evidence/hash-service");
-const { loadMemProcFsOutputContract, inspectMemProcFsCsvFile, MemProcFsOutputError } = require("./memprocfs-output-contract");
+const { loadMemProcFsOutputContract, inspectMemProcFsCsvFile, inspectMemProcFsJsonlFile, MemProcFsOutputError } = require("./memprocfs-output-contract");
 
 const PARSER_VERSION = "memprocfs-normalizer/1.0.0-v5.19";
 const MAX_ROW_BYTES = 16 * 1024 * 1024;
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;
+const MAX_JSONL_RECORD_BYTES = 1024 * 1024;
+const VAD_FIELDS = Object.freeze(["class", "ver", "sys", "type", "pid", "proc", "i", "obj", "addr", "addr2", "size", "hex", "hex2", "desc", "desc2"]);
 
 function requireSha256(value, label) {
   const digest = String(value || "").toLowerCase();
@@ -79,6 +81,27 @@ async function* csvRows(filePath, signal) {
   }
 }
 
+async function* jsonlRows(filePath, signal) {
+  const stream = fs.createReadStream(filePath, { encoding: "utf8", highWaterMark: 256 * 1024 });
+  let carry = "";
+  let sourceRow = 0;
+  for await (const chunk of stream) {
+    if (signal?.aborted) throw new Error("MemProcFS normalization cancelled");
+    carry += chunk;
+    if (Buffer.byteLength(carry) > MAX_JSONL_RECORD_BYTES && !carry.includes("\n")) throw new Error("MemProcFS JSONL record exceeds 1 MiB");
+    let newline;
+    while ((newline = carry.indexOf("\n")) >= 0) {
+      const line = carry.slice(0, newline).replace(/\r$/, "");
+      carry = carry.slice(newline + 1);
+      sourceRow++;
+      if (!line.trim()) continue;
+      if (Buffer.byteLength(line) > MAX_JSONL_RECORD_BYTES) throw new Error("MemProcFS JSONL record exceeds 1 MiB");
+      yield { record: JSON.parse(line.replace(/^\uFEFF/, "")), sourceRow };
+    }
+  }
+  if (carry.length) throw new Error("MemProcFS JSONL ended with an incomplete record");
+}
+
 class MemProcFsNormalizer {
   constructor({ db, caseId, workspacePath, contract = loadMemProcFsOutputContract() }) {
     this.db = db;
@@ -94,7 +117,8 @@ class MemProcFsNormalizer {
     const workspaceReal = fs.realpathSync.native(this.workspacePath);
     const rootReal = fs.realpathSync.native(root);
     ensureInside(workspaceReal, rootReal, "MemProcFS package");
-    const expectedNames = new Set(["manifest.json", ...this.contract.files.map((file) => file.name)]);
+    const specifications = [...this.contract.files, ...(this.contract.supplementalFiles || [])];
+    const expectedNames = new Set(["manifest.json", ...specifications.map((file) => file.name)]);
     const entries = fs.readdirSync(root, { withFileTypes: true });
     if (entries.length !== expectedNames.size || entries.some((entry) => !expectedNames.has(entry.name) || !entry.isFile() || entry.isSymbolicLink())) {
       throw new MemProcFsOutputError("PACKAGE_INVENTORY_MISMATCH", "Preserved MemProcFS package contains missing, extra or linked entries");
@@ -109,15 +133,17 @@ class MemProcFsNormalizer {
       throw new MemProcFsOutputError("PACKAGE_ENGINE_MISMATCH", "Preserved MemProcFS package engine does not match v5.19");
     }
     const declared = new Map((manifest.files || []).map((file) => [file.name, file]));
-    if (declared.size !== this.contract.files.length || declared.size !== (manifest.files || []).length) {
+    if (declared.size !== specifications.length || declared.size !== (manifest.files || []).length) {
       throw new MemProcFsOutputError("PACKAGE_INVENTORY_MISMATCH", "Preserved MemProcFS package inventory is incomplete or duplicated");
     }
     const files = [];
-    for (const specification of this.contract.files) {
+    for (const specification of specifications) {
       const entry = declared.get(specification.name);
       if (!entry) throw new MemProcFsOutputError("PACKAGE_INVENTORY_MISMATCH", `Preserved package is missing ${specification.name}`);
       const filePath = ensureInside(root, path.join(root, specification.name), "MemProcFS source file");
-      const inspected = inspectMemProcFsCsvFile(filePath, specification);
+      const inspected = specification.kind === "jsonl"
+        ? inspectMemProcFsJsonlFile(filePath, specification)
+        : inspectMemProcFsCsvFile(filePath, specification);
       const hash = await hashFileReadOnly(filePath);
       if (requireSha256(entry.sha256, `${specification.name} manifest digest`) !== hash.digestHex || Number(entry.sizeBytes) !== hash.sizeBytes) {
         throw new MemProcFsOutputError("PACKAGE_HASH_MISMATCH", `Preserved MemProcFS output changed after capture: ${specification.name}`);
@@ -176,12 +202,12 @@ class MemProcFsNormalizer {
         sha256, size_bytes, header_json, extra_columns_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
       for (const file of packageInfo.files) {
         const sourceFileId = sourceRecordId({ caseId: this.caseId, evidenceId, parserId: "flair.memprocfs-source", parserIdentityVersion: PARSER_VERSION, sourceRecordKey: `${memoryRunId}:${file.name}:${file.sha256}` });
-        insertSource.run(sourceFileId, memoryRunId, file.name, file.relativePath, file.sha256, file.sizeBytes, JSON.stringify(file.columns), JSON.stringify(file.extraColumns));
+        insertSource.run(sourceFileId, memoryRunId, file.name, file.relativePath, file.sha256, file.sizeBytes, JSON.stringify(file.columns || []), JSON.stringify(file.extraColumns || []));
       }
     });
 
-    const counts = { processes: 0, modules: 0, handles: 0, network: 0 };
-    const coverage = { orphanModules: 0, orphanHandles: 0, orphanNetwork: 0, ambiguousProcessPids: [], invalidTimestamps: 0, invalidAddresses: 0 };
+    const counts = { processes: 0, modules: 0, handles: 0, network: 0, regions: 0 };
+    const coverage = { orphanModules: 0, orphanHandles: 0, orphanNetwork: 0, orphanRegions: 0, ignoredGeneralRecords: 0, invalidRegions: 0, ambiguousProcessPids: [], invalidTimestamps: 0, invalidAddresses: 0 };
     try {
       const processFile = packageInfo.files.find((file) => file.name === "process.csv");
       const processSpec = this.contract.files.find((file) => file.name === "process.csv");
@@ -223,13 +249,14 @@ class MemProcFsNormalizer {
       await this.importModules({ packageInfo, memoryRunId, evidenceId, processForPid, counts, coverage, signal });
       await this.importHandles({ packageInfo, memoryRunId, evidenceId, processForPid, counts, coverage, signal });
       await this.importNetwork({ packageInfo, memoryRunId, evidenceId, processForPid, counts, coverage, signal });
-      const warningCount = coverage.orphanModules + coverage.orphanHandles + coverage.orphanNetwork + coverage.invalidTimestamps + coverage.invalidAddresses + coverage.ambiguousProcessPids.length;
+      await this.importRegions({ packageInfo, memoryRunId, evidenceId, processForPid, counts, coverage, signal });
+      const warningCount = coverage.orphanModules + coverage.orphanHandles + coverage.orphanNetwork + coverage.orphanRegions + coverage.invalidRegions + coverage.invalidTimestamps + coverage.invalidAddresses + coverage.ambiguousProcessPids.length;
       this.db.prepare(`UPDATE memory_analysis_runs SET status='completed', completed_at_utc=?, coverage_json=?, counts_json=?, warning_count=? WHERE memory_run_id=?`)
         .run(new Date().toISOString(), stableJson(coverage), stableJson(counts), warningCount, memoryRunId);
       return { memoryRunId, memoryImageId, reused: false, counts, coverage };
     } catch (error) {
       transaction(this.db, () => {
-        for (const table of ["memory_network", "memory_handles", "memory_modules", "memory_processes", "memory_source_files"]) {
+        for (const table of ["memory_regions", "memory_network", "memory_handles", "memory_modules", "memory_processes", "memory_source_files"]) {
           this.db.prepare(`DELETE FROM ${table} WHERE memory_run_id=?`).run(memoryRunId);
         }
         this.db.prepare(`UPDATE memory_analysis_runs SET status='failed', completed_at_utc=?, counts_json=?, coverage_json=?, error_count=1, error_json=? WHERE memory_run_id=?`)
@@ -314,6 +341,47 @@ class MemProcFsNormalizer {
         `${file.relativePath}#row=${sourceRow}`, rawJson, unmappedJson]);
       pendingBytes += Buffer.byteLength(rawJson) + Buffer.byteLength(unmappedJson);
       counts.network++;
+      if (pending.length >= 1000 || pendingBytes >= MAX_BATCH_BYTES) flush();
+    }
+    if (pending.length) flush();
+  }
+
+  async importRegions({ packageInfo, memoryRunId, evidenceId, processForPid, counts, coverage, signal }) {
+    const file = packageInfo.files.find((item) => item.name === "general.json");
+    if (!file) throw new MemProcFsOutputError("MISSING_OUTPUT", "Preserved MemProcFS package is missing general.json");
+    const insert = this.db.prepare(`INSERT INTO memory_regions(memory_region_id, memory_run_id, memory_process_id, source_pid,
+      vad_object_address, start_address, end_address, size_bytes, protection, region_type, mapped_path, commit_charge, page_count,
+      source_index, source_locator, raw_fields_json, unmapped_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const pending = [];
+    let pendingBytes = 0;
+    const flush = () => transaction(this.db, () => { for (const row of pending) insert.run(...row); pending.length = 0; pendingBytes = 0; });
+    for await (const { record, sourceRow } of jsonlRows(file.filePath, signal)) {
+      if (record.class !== "GEN" || record.ver !== this.contract.engine.version) throw new Error(`MemProcFS VAD record at line ${sourceRow} has an unsupported envelope`);
+      if (record.type !== "vad") { coverage.ignoredGeneralRecords++; continue; }
+      const pid = parseInteger(record.pid);
+      const start = normalizeAddress(record.addr);
+      const end = normalizeAddress(record.addr2);
+      const size = parseInteger(record.size);
+      let validRange = Boolean(start && end && size && size > 0);
+      if (validRange) {
+        try { validRange = BigInt(end) >= BigInt(start) && BigInt(end) - BigInt(start) + 1n === BigInt(size); }
+        catch { validRange = false; }
+      }
+      if (!validRange) { coverage.invalidRegions++; continue; }
+      const processId = processForPid(pid);
+      if (!processId) coverage.orphanRegions++;
+      const vadObject = normalizeAddress(record.obj);
+      const description = String(record.desc2 || "");
+      const protection = description.slice(0, 6).trim() || null;
+      const mappedPath = description.length > 7 ? description.slice(7).trim() || null : null;
+      const rawJson = JSON.stringify(record);
+      const unmappedJson = JSON.stringify(extraFields(record, VAD_FIELDS));
+      const id = sourceRecordId({ caseId: this.caseId, evidenceId, parserId: "flair.memprocfs-region", parserIdentityVersion: PARSER_VERSION, sourceRecordKey: `${memoryRunId}:${pid}:${vadObject || ""}:${start}:${end}:${record.i ?? sourceRow}` });
+      pending.push([id, memoryRunId, processId, pid, vadObject, start, end, size, protection, String(record.desc || "").trim() || null,
+        mappedPath, parseInteger(record.hex2, { hex: true }), parseInteger(record.hex, { hex: true }), parseInteger(record.i),
+        `${file.relativePath}#line=${sourceRow}`, rawJson, unmappedJson]);
+      pendingBytes += Buffer.byteLength(rawJson) + Buffer.byteLength(unmappedJson);
+      counts.regions++;
       if (pending.length >= 1000 || pendingBytes >= MAX_BATCH_BYTES) flush();
     }
     if (pending.length) flush();

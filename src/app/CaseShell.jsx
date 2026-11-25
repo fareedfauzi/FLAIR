@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import ArtifactDetailPanel from "../components/ArtifactDetailPanel";
 
 const palette = {
   bg: "#0d1015", panel: "#151a21", panel2: "#1b212a", border: "#2a323d",
@@ -203,13 +204,15 @@ function ScannerImports() {
   const [records, setRecords] = useState([]);
   const [selectedImport, setSelectedImport] = useState(null);
   const [error, setError] = useState("");
+  const [profiles, setProfiles] = useState([]);
+  const [profileId, setProfileId] = useState("");
   const refresh = useCallback(async () => setImports(unwrap(await window.tle.listScannerImports()) || []), []);
-  useEffect(() => { refresh().catch((err) => setError(err.message)); }, [refresh]);
+  useEffect(() => { refresh().catch((err) => setError(err.message)); window.tle.listPhase3ToolProfiles().then((value) => setProfiles(unwrap(value) || [])).catch((err) => setError(err.message)); }, [refresh]);
   const inspect = async (selectedPath = filePath) => {
     setError("");
     try {
       if (!selectedPath) throw new Error("Select a scanner result file first");
-      const result = unwrap(await window.tle.inspectScannerImportSource(selectedPath));
+      const result = profileId ? unwrap(await window.tle.inspectPhase3ToolSource(profileId, selectedPath)) : unwrap(await window.tle.inspectScannerImportSource(selectedPath));
       setInspection(result); setMapping(result.suggestedMapping || {});
     } catch (err) { setError(err.message); }
   };
@@ -217,7 +220,8 @@ function ScannerImports() {
     setError("");
     try {
       if (!toolName.trim()) throw new Error("Enter the tool that produced this file");
-      unwrap(await window.tle.importScannerResults({ filePath, toolName: toolName.trim(), format: inspection.format, mapping }));
+      if (profileId) unwrap(await window.tle.importPhase3ToolResults({ profileId, filePath, mapping }));
+      else unwrap(await window.tle.importScannerResults({ filePath, toolName: toolName.trim(), format: inspection.format, mapping }));
       setFilePath(""); setInspection(null); setMapping({}); await refresh();
     } catch (err) { setError(err.message); }
   };
@@ -231,7 +235,8 @@ function ScannerImports() {
     <JunteiPackageImport />
     {error && <div role="alert" style={{ color: palette.danger, border: `1px solid ${palette.danger}`, padding: 10, borderRadius: 7, marginBottom: 12 }}>{error}</div>}
     <div style={{ background: palette.panel, border: `1px solid ${palette.border}`, borderRadius: 9, padding: 14 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "180px 1fr auto", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "220px 180px 1fr auto", gap: 8 }}>
+        <select value={profileId} onChange={(event) => { const id = event.target.value; setProfileId(id); const profile = profiles.find((item) => item.id === id); if (profile) setToolName(profile.name); }} style={{ background: palette.panel2, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 6, padding: 8 }}><option value="">Generic scanner import</option>{profiles.map((profile) => <option key={profile.id} value={profile.id} disabled={profile.mode === "profile-only"}>{profile.name} · {profile.mode}</option>)}</select>
         <input value={toolName} onChange={(event) => setToolName(event.target.value)} placeholder="Tool name, e.g. THOR" style={{ background: palette.panel2, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 6, padding: 8 }} />
         <input value={filePath} onChange={(event) => setFilePath(event.target.value)} placeholder="Result file" style={{ background: palette.panel2, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 6, padding: 8 }} />
         <Button onClick={async () => { const selected = await window.tle.pickScannerImportSource(); if (selected) { setFilePath(selected); await inspect(selected); } }}>Browse and inspect…</Button>
@@ -249,7 +254,40 @@ function ScannerImports() {
         {imports.length === 0 ? <p style={{ color: palette.muted }}>No scanner results imported.</p> : imports.map((item) => <button key={item.scanner_import_id} onClick={() => openImport(item)} style={{ width: "100%", background: selectedImport?.scanner_import_id === item.scanner_import_id ? palette.panel2 : "transparent", color: palette.text, border: 0, borderTop: `1px solid ${palette.border}`, textAlign: "left", padding: "10px 4px", cursor: "pointer" }}><div><strong>{item.tool_name}</strong> · {item.state}</div><div style={{ color: palette.muted, fontSize: 11 }}>{item.record_count} records · {item.malformed_count} malformed</div></button>)}
       </div>
       <div style={{ background: palette.panel, border: `1px solid ${palette.border}`, borderRadius: 9, padding: 14, overflow: "auto" }}><strong>Mapped and unmapped fields</strong>
-        {!selectedImport ? <p style={{ color: palette.muted }}>Select an import to inspect its first 100 records.</p> : records.map((record) => <details key={record.scanner_record_id} style={{ borderTop: `1px solid ${palette.border}`, padding: "9px 0" }}><summary style={{ cursor: "pointer" }}>{record.title || record.record_type} <span style={{ color: palette.muted }}>· {record.severity || "no severity"}</span></summary><pre style={{ whiteSpace: "pre-wrap", color: palette.muted, fontSize: 11 }}>{JSON.stringify({ mapped: JSON.parse(record.mapped_json), unmapped: JSON.parse(record.unmapped_json), source: record.source_locator }, null, 2)}</pre></details>)}
+        {!selectedImport ? <p style={{ color: palette.muted }}>Select an import to inspect its first 100 records.</p> : records.map((record) => <ArtifactDetailPanel key={record.scanner_record_id} palette={palette} title={`${record.title || record.record_type} · ${record.severity || "no severity"}`} fields={{ timestamp: record.timestamp_utc, category: record.category, message: record.message }} provenance={{ source: record.source_locator, evidenceId: record.evidence_id, importId: record.scanner_import_id }} raw={{ mapped: JSON.parse(record.mapped_json), unmapped: JSON.parse(record.unmapped_json) }} />)}
+      </div>
+    </div>
+  </section>;
+}
+
+function MemoryInvestigation() {
+  const [data, setData] = useState({ runs: [], selectedRunId: null, processes: [], findings: [], coverage: {} });
+  const [error, setError] = useState("");
+  const load = useCallback(async (memoryRunId) => {
+    setError("");
+    try { setData(unwrap(await window.tle.listMemoryInvestigation(memoryRunId ? { memoryRunId } : {}))); }
+    catch (err) { setError(err.message); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const selectedRun = data.runs.find((item) => item.memory_run_id === data.selectedRunId);
+  return <section style={{ padding: 24 }}>
+    <h1 style={{ marginTop: 0 }}>Memory Investigation</h1>
+    <p style={{ color: palette.muted }}>Typed process, VAD, module, handle and network evidence with explainable analytics. Findings are pivots, not automatic malware verdicts.</p>
+    {error && <div role="alert" style={{ color: palette.danger }}>{error}</div>}
+    <div style={{ display: "flex", gap: 8, alignItems: "center", background: palette.panel, border: `1px solid ${palette.border}`, borderRadius: 8, padding: 12 }}>
+      <select value={data.selectedRunId || ""} onChange={(event) => load(event.target.value)} style={{ flex: 1, background: palette.panel2, color: palette.text, border: `1px solid ${palette.border}`, padding: 8, borderRadius: 6 }}>
+        {data.runs.length === 0 && <option value="">No normalized memory runs</option>}
+        {data.runs.map((run) => <option key={run.memory_run_id} value={run.memory_run_id}>{run.engine_id} {run.engine_version} · {run.started_at_utc}</option>)}
+      </select>
+      <Button disabled={!data.selectedRunId} onClick={async () => { unwrap(await window.tle.analyzeMemoryRun(data.selectedRunId)); await load(data.selectedRunId); }}>Run explainable analytics</Button>
+    </div>
+    {selectedRun && <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(90px, 1fr))", gap: 8, marginTop: 12 }}>{Object.entries(data.coverage).map(([name, count]) => <div key={name} style={{ background: palette.panel, border: `1px solid ${palette.border}`, padding: 10, borderRadius: 7 }}><div style={{ color: palette.muted, fontSize: 10 }}>{name.replaceAll("_", " ")}</div><strong>{count}</strong></div>)}</div>}
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(460px, 1.2fr) minmax(360px, .8fr)", gap: 14, marginTop: 14 }}>
+      <div style={{ background: palette.panel, border: `1px solid ${palette.border}`, borderRadius: 8, padding: 12, overflow: "auto" }}><strong>Processes</strong>
+        {data.processes.length === 0 ? <p style={{ color: palette.muted }}>No process records in this run.</p> : data.processes.map((process) => <ArtifactDetailPanel key={process.memory_process_id} palette={palette} title={`${process.image_name} · PID ${process.pid} · ${process.finding_count} findings`} fields={{ parentPid: process.parent_pid, path: process.image_path, commandLine: process.command_line, user: process.user_identity, created: process.create_time_utc, modules: process.module_count, regions: process.region_count, network: process.network_count }} provenance={{ memoryRunId: process.memory_run_id, source: process.source_locator, processObject: process.process_object_address }} raw={process.raw_fields_json} />)}
+      </div>
+      <div style={{ background: palette.panel, border: `1px solid ${palette.border}`, borderRadius: 8, padding: 12, overflow: "auto" }}><strong>Explainable findings</strong>
+        {data.findings.length === 0 ? <p style={{ color: palette.muted }}>Run analytics to generate contextual findings.</p> : data.findings.map((finding) => <ArtifactDetailPanel key={finding.memory_finding_id} palette={palette} title={`${finding.severity.toUpperCase()} · ${finding.title}`} fields={{ rule: `${finding.rule_id}@${finding.rule_version}`, explanation: finding.explanation }} provenance={{ memoryRunId: finding.memory_run_id, processId: finding.memory_process_id }} raw={finding.evidence_json} />)}
       </div>
     </div>
   </section>;
@@ -277,10 +315,10 @@ export default function CaseShell({ children }) {
   return <div style={{ minHeight: "100vh", background: palette.bg, color: palette.text }}>
     <header style={{ height: 48, display: "flex", alignItems: "center", gap: 8, padding: "0 14px", background: palette.panel, borderBottom: `1px solid ${palette.border}` }}>
       <strong style={{ color: palette.accent, marginRight: 12 }}>FLAIR</strong>
-      {[["dashboard", "Case"], ["timeline", "Timeline"], ["evidence", "Evidence"], ["processing", "Processing"], ["scanner-imports", "Scanner imports"]].map(([id, label]) => <button key={id} onClick={() => go(id)} style={{ background: view === id ? palette.panel2 : "transparent", border: 0, color: view === id ? palette.text : palette.muted, borderRadius: 6, padding: "7px 10px", cursor: "pointer" }}>{label}</button>)}
+      {[["dashboard", "Case"], ["timeline", "Timeline"], ["evidence", "Evidence"], ["processing", "Processing"], ["memory", "Memory"], ["scanner-imports", "Scanner imports"]].map(([id, label]) => <button key={id} onClick={() => go(id)} style={{ background: view === id ? palette.panel2 : "transparent", border: 0, color: view === id ? palette.text : palette.muted, borderRadius: 6, padding: "7px 10px", cursor: "pointer" }}>{label}</button>)}
       <span style={{ marginLeft: "auto", color: palette.muted, fontSize: 12 }}>{active.name} · {active.mode}</span>
       <Button style={{ padding: "6px 10px", fontSize: 12 }} onClick={async () => { await window.tle.closeCase(); setActive(null); setDashboard(null); setView("dashboard"); await refresh(); }}>Switch case</Button>
     </header>
-    {view === "timeline" ? children : view === "evidence" ? <EvidenceExplorer rows={evidence} reload={() => go("evidence")} /> : view === "processing" ? <ProcessingDashboard /> : view === "scanner-imports" ? <ScannerImports /> : dashboard && <Dashboard data={dashboard} go={go} />}
+    {view === "timeline" ? children : view === "evidence" ? <EvidenceExplorer rows={evidence} reload={() => go("evidence")} /> : view === "processing" ? <ProcessingDashboard /> : view === "memory" ? <MemoryInvestigation /> : view === "scanner-imports" ? <ScannerImports /> : dashboard && <Dashboard data={dashboard} go={go} />}
   </div>;
 }

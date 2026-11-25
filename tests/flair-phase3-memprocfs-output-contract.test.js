@@ -21,6 +21,9 @@ function fixture(t, { extraColumn = false } = {}) {
     const columns = extraColumn ? [...output.columns, "FutureField"] : output.columns;
     fs.writeFileSync(path.join(csvRoot, output.name), `${columns.join(",")}\n${columns.map((_, index) => `v${index}`).join(",")}\n`);
   }
+  const jsonRoot = path.join(root, "forensic", "json");
+  fs.mkdirSync(jsonRoot, { recursive: true });
+  fs.writeFileSync(path.join(jsonRoot, "general.json"), `${JSON.stringify({ class: "GEN", ver: "5.19", sys: "fixture", type: "systeminformation", i: 0 })}\n`);
   return { root, contract, csvRoot };
 }
 
@@ -28,8 +31,8 @@ test("pinned MemProcFS v5.19 contract validates the four core forensic CSV heade
   const value = fixture(t);
   const result = inspectMemProcFsOutputs({ mountRoot: value.root, contract: value.contract });
   assert.equal(result.contractId, "memprocfs-forensic-csv/v5.19");
-  assert.deepEqual(result.files.map((file) => file.name), ["process.csv", "modules.csv", "handles.csv", "net.csv"]);
-  assert.ok(result.files.every((file) => file.extraColumns.length === 0));
+  assert.deepEqual(result.files.map((file) => file.name), ["process.csv", "modules.csv", "handles.csv", "net.csv", "general.json"]);
+  assert.ok(result.files.filter((file) => file.name.endsWith(".csv")).every((file) => file.extraColumns.length === 0));
 });
 
 test("completion requires progress 100 and two stable validated observations", async (t) => {
@@ -47,6 +50,11 @@ test("completion remains false while a required output is missing", async (t) =>
   fs.unlinkSync(path.join(value.csvRoot, "net.csv"));
   const observe = createMemProcFsCompletionObserver({ mountRoot: value.root, contract: value.contract, stableObservations: 1 });
   assert.equal(await observe(), false);
+  assert.throws(() => inspectMemProcFsOutputs({ mountRoot: value.root, contract: value.contract }), (error) => error.code === "MISSING_OUTPUT");
+  fs.copyFileSync(path.join(value.csvRoot, "process.csv"), path.join(value.csvRoot, "net.csv"));
+  const netColumns = value.contract.files.find((file) => file.name === "net.csv").columns;
+  fs.writeFileSync(path.join(value.csvRoot, "net.csv"), `${netColumns.join(",")}\n`);
+  fs.unlinkSync(path.join(value.root, "forensic", "json", "general.json"));
   assert.throws(() => inspectMemProcFsOutputs({ mountRoot: value.root, contract: value.contract }), (error) => error.code === "MISSING_OUTPUT");
 });
 

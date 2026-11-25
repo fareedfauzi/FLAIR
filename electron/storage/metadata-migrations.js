@@ -381,6 +381,82 @@ const METADATA_MIGRATIONS = Object.freeze([
       CREATE INDEX memory_network_process_idx ON memory_network(memory_process_id);
     `,
   },
+  {
+    version: 6,
+    name: "memory-vad-regions",
+    sql: `
+      CREATE TABLE memory_regions (
+        memory_region_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        memory_process_id TEXT REFERENCES memory_processes(memory_process_id),
+        source_pid INTEGER,
+        vad_object_address TEXT,
+        start_address TEXT NOT NULL,
+        end_address TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        protection TEXT,
+        region_type TEXT,
+        mapped_path TEXT,
+        commit_charge INTEGER,
+        page_count INTEGER,
+        source_index INTEGER,
+        source_locator TEXT NOT NULL,
+        raw_fields_json TEXT NOT NULL,
+        unmapped_json TEXT NOT NULL DEFAULT '{}'
+      );
+      CREATE INDEX memory_regions_process_start_idx ON memory_regions(memory_process_id, start_address);
+      CREATE INDEX memory_regions_run_type_idx ON memory_regions(memory_run_id, region_type);
+    `,
+  },
+  {
+    version: 7,
+    name: "phase3-integrations-and-memory-investigation",
+    sql: `
+      CREATE TABLE tool_profile_imports (
+        tool_profile_import_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        profile_id TEXT NOT NULL,
+        profile_contract_version INTEGER NOT NULL,
+        producer_version TEXT,
+        scanner_import_id TEXT REFERENCES scanner_imports(scanner_import_id),
+        qualification_state TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        details_json TEXT NOT NULL DEFAULT '{}'
+      );
+      CREATE INDEX tool_profile_imports_case_profile_idx ON tool_profile_imports(case_id, profile_id, created_at_utc);
+      CREATE TABLE memory_findings (
+        memory_finding_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        memory_process_id TEXT REFERENCES memory_processes(memory_process_id),
+        rule_id TEXT NOT NULL,
+        rule_version TEXT NOT NULL,
+        severity TEXT NOT NULL CHECK(severity IN ('info','low','medium','high','critical')),
+        title TEXT NOT NULL,
+        explanation TEXT NOT NULL,
+        evidence_json TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(memory_run_id, memory_process_id, rule_id, evidence_json)
+      );
+      CREATE INDEX memory_findings_run_severity_idx ON memory_findings(memory_run_id, severity, rule_id);
+      CREATE TABLE memory_recovered_artifacts (
+        memory_recovered_artifact_id TEXT PRIMARY KEY,
+        memory_run_id TEXT NOT NULL REFERENCES memory_analysis_runs(memory_run_id) ON DELETE CASCADE,
+        memory_process_id TEXT REFERENCES memory_processes(memory_process_id),
+        evidence_id TEXT REFERENCES evidence_items(evidence_id),
+        artifact_type TEXT NOT NULL,
+        parser_id TEXT NOT NULL,
+        preserved_path TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        source_locator TEXT NOT NULL,
+        routing_state TEXT NOT NULL CHECK(routing_state IN ('catalogued','queued','unsupported','rejected')),
+        details_json TEXT NOT NULL DEFAULT '{}',
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(memory_run_id, sha256, source_locator)
+      );
+      CREATE INDEX memory_recovered_run_type_idx ON memory_recovered_artifacts(memory_run_id, artifact_type, routing_state);
+    `,
+  },
 ]);
 
 function migrateMetadata(dbPath, { migrations = METADATA_MIGRATIONS, open = openSqlite } = {}) {

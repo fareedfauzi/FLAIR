@@ -59,15 +59,24 @@ async function fixture(t) {
     ],
   };
   for (const specification of contract.files) writeOutput(path.join(csvRoot, specification.name), specification, rows[specification.name]);
+  const jsonRoot = path.join(mountRoot, "forensic", "json");
+  fs.mkdirSync(jsonRoot, { recursive: true });
+  const general = [
+    { class: "GEN", ver: "5.19", sys: "fixture", type: "systeminformation", i: 0, desc: "host" },
+    { class: "GEN", ver: "5.19", sys: "fixture", type: "vad", pid: 100, proc: "cmd.exe", i: 7, obj: "ffff80000000a000", addr: "1000", addr2: "2fff", size: 8192, hex: "2", hex2: "1", desc: "Heap", desc2: "p-rw-- HEAP-01", future: "region-extra" },
+    { class: "GEN", ver: "5.19", sys: "fixture", type: "vad", pid: 999, proc: "gone.exe", i: 8, obj: "ffff80000000b000", addr: "4000", addr2: "4fff", size: 4096, hex: "1", hex2: "0", desc: "File", desc2: "--r--- \\Windows\\orphan.dll" },
+    { class: "GEN", ver: "5.19", sys: "fixture", type: "vad", pid: 100, proc: "cmd.exe", i: 9, obj: "ffff80000000c000", addr: "8000", addr2: "8fff", size: 1, hex: "1", hex2: "0", desc: "Pf", desc2: "--r---" },
+  ];
+  fs.writeFileSync(path.join(jsonRoot, "general.json"), `${general.map((record) => JSON.stringify(record)).join("\n")}\n`);
   const packagePath = path.join(created.workspacePath, "native-outputs", "memory", "package-1");
   await preserveMemProcFsOutputs({ mountRoot, destinationRoot: packagePath, contract });
   return { root, created, db, evidenceId, packagePath, contract };
 }
 
-test("schema v5 creates typed memory tables", async (t) => {
+test("schema v7 retains typed memory tables and adds investigation records", async (t) => {
   const value = await fixture(t);
-  assert.equal(value.db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get().version, 5);
-  for (const table of ["memory_images", "memory_analysis_runs", "memory_source_files", "memory_processes", "memory_modules", "memory_handles", "memory_network"]) {
+  assert.equal(value.db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get().version, 7);
+  for (const table of ["memory_images", "memory_analysis_runs", "memory_source_files", "memory_processes", "memory_modules", "memory_handles", "memory_network", "memory_regions", "memory_findings", "memory_recovered_artifacts", "tool_profile_imports"]) {
     assert.ok(value.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table));
   }
 });
@@ -80,9 +89,12 @@ test("MemProcFS v5.19 preserved outputs normalize into typed records with stable
     engineSha256: SHA_A, enginePackageManifestSha256: SHA_B, configurationSha256: SHA_C,
     architecture: "x64", osVersion: "Windows 11", buildNumber: "26100",
   });
-  assert.deepEqual(result.counts, { processes: 1, modules: 2, handles: 1, network: 1 });
+  assert.deepEqual(result.counts, { processes: 1, modules: 2, handles: 1, network: 1, regions: 2 });
   assert.equal(result.coverage.orphanModules, 1);
-  assert.equal(value.db.prepare("SELECT COUNT(*) AS count FROM memory_source_files WHERE memory_run_id=?").get(result.memoryRunId).count, 4);
+  assert.equal(result.coverage.orphanRegions, 1);
+  assert.equal(result.coverage.invalidRegions, 1);
+  assert.equal(result.coverage.ignoredGeneralRecords, 1);
+  assert.equal(value.db.prepare("SELECT COUNT(*) AS count FROM memory_source_files WHERE memory_run_id=?").get(result.memoryRunId).count, 5);
   const process = value.db.prepare("SELECT * FROM memory_processes WHERE memory_run_id=?").get(result.memoryRunId);
   assert.equal(process.process_object_address, "0xffff800000001000");
   assert.equal(process.create_time_utc, "2026-11-23T10:20:30.000Z");
@@ -96,6 +108,18 @@ test("MemProcFS v5.19 preserved outputs normalize into typed records with stable
   assert.equal(network.remote_port, 443);
   assert.equal(network.create_time_utc, "2026-11-23T10:21:00.000Z");
   assert.match(network.source_locator, /net\.csv#row=2$/);
+  const region = value.db.prepare("SELECT * FROM memory_regions WHERE memory_run_id=? AND source_pid=100").get(result.memoryRunId);
+  assert.equal(region.memory_process_id, process.memory_process_id);
+  assert.equal(region.start_address, "0x1000");
+  assert.equal(region.end_address, "0x2fff");
+  assert.equal(region.size_bytes, 8192);
+  assert.equal(region.protection, "p-rw--");
+  assert.equal(region.region_type, "Heap");
+  assert.equal(region.mapped_path, "HEAP-01");
+  assert.equal(region.commit_charge, 1);
+  assert.equal(region.page_count, 2);
+  assert.equal(JSON.parse(region.unmapped_json).future, "region-extra");
+  assert.match(region.source_locator, /general\.json#line=2$/);
 
   const repeated = await normalizer.importPackage({ packagePath: value.packagePath, evidenceId: value.evidenceId, engineSha256: SHA_A, enginePackageManifestSha256: SHA_B, configurationSha256: SHA_C });
   assert.equal(repeated.reused, true);
@@ -128,6 +152,7 @@ test("cancelled normalization records a failed run but removes partial typed row
   await assert.rejects(() => normalizer.importPackage({ packagePath: value.packagePath, evidenceId: value.evidenceId, engineSha256: SHA_A, enginePackageManifestSha256: SHA_B, configurationSha256: SHA_C, signal: controller.signal }), /cancelled/);
   assert.equal(value.db.prepare("SELECT status FROM memory_analysis_runs").get().status, "failed");
   assert.equal(value.db.prepare("SELECT COUNT(*) AS count FROM memory_processes").get().count, 0);
+  assert.equal(value.db.prepare("SELECT COUNT(*) AS count FROM memory_regions").get().count, 0);
   assert.equal(value.db.prepare("SELECT COUNT(*) AS count FROM memory_source_files").get().count, 0);
 });
 

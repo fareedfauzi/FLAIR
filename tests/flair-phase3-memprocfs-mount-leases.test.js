@@ -28,7 +28,7 @@ function fixture(t) {
 
 test("schema retains durable v4 memory mount leases after later migrations", (t) => {
   const { db } = fixture(t);
-  assert.equal(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get().version, 5);
+  assert.equal(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get().version, 7);
   assert.equal(db.prepare("SELECT name FROM schema_migrations WHERE version=4").get().name, "memory-mount-leases");
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='memory_mount_leases'").get());
 });

@@ -43,6 +43,19 @@
       "sourceBlobSha": "2ba332efbc8a425250b938183395d349db5c408e"
     }
   ],
+  "supplementalFiles": [
+    {
+      "name": "general.json",
+      "mountRelativePath": "forensic/json/general.json",
+      "kind": "jsonl",
+      "required": true,
+      "recordType": "vad",
+      "requiredEnvelope": {"class": "GEN", "ver": "5.19"},
+      "source": "vmm/modules/m_proc_memmap.c:250-303; vmm/fc.c:301-389",
+      "sourceBlobSha": "a01ef2988de26b00189c42d59b97b05743f1f2bf",
+      "formatterBlobSha": "13bef11c143ede916f97d26fe07858618e4e483c"
+    }
+  ],
   "headerPolicy": {
     "requiredColumnsMustBeOrderedPrefix": true,
     "preserveAppendedColumns": true,
@@ -52,6 +65,8 @@
     "https://github.com/ufrisk/MemProcFS/releases/tag/v5.19",
     "https://github.com/ufrisk/MemProcFS/wiki/FS_Forensic",
     "https://github.com/ufrisk/MemProcFS/wiki/FS_Forensic_CSV",
+    "https://github.com/ufrisk/MemProcFS/wiki/FS_Forensic_JSON",
+    "https://github.com/ufrisk/MemProcFS/wiki/FS_Process_MemMap",
     "https://github.com/ufrisk/MemProcFS/blob/v5.19/vmm/modules/m_fc_csv.c"
   ]
 }

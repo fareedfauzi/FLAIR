@@ -100,6 +100,30 @@ function inspectMemProcFsCsvFile(filePath, specification) {
   };
 }
 
+function inspectMemProcFsJsonlFile(filePath, specification) {
+  const stat = fs.lstatSync(filePath);
+  if (!stat.isFile() || stat.isSymbolicLink() || !stat.size) {
+    throw new MemProcFsOutputError("UNSAFE_OUTPUT", `MemProcFS output must be a non-empty regular file: ${specification.name}`);
+  }
+  const descriptor = fs.openSync(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(Math.min(MAX_HEADER_BYTES, stat.size));
+    const bytesRead = fs.readSync(descriptor, buffer, 0, buffer.length, 0);
+    const newline = buffer.subarray(0, bytesRead).indexOf(0x0a);
+    if (newline < 0) throw new MemProcFsOutputError("TRUNCATED_OUTPUT", `MemProcFS JSONL output has no complete record: ${specification.name}`);
+    let first;
+    try { first = JSON.parse(buffer.subarray(0, newline).toString("utf8").replace(/^\uFEFF/, "").replace(/\r$/, "")); }
+    catch { throw new MemProcFsOutputError("JSONL_ENVELOPE_MISMATCH", `MemProcFS ${specification.name} does not start with valid JSON`); }
+    for (const [key, value] of Object.entries(specification.requiredEnvelope || {})) {
+      if (first?.[key] !== value) throw new MemProcFsOutputError("JSONL_ENVELOPE_MISMATCH", `MemProcFS ${specification.name} does not match the pinned v5.19 envelope`, { key, expected: value, observed: first?.[key] });
+    }
+    const finalByte = Buffer.alloc(1);
+    fs.readSync(descriptor, finalByte, 0, 1, stat.size - 1);
+    if (finalByte[0] !== 0x0a) throw new MemProcFsOutputError("TRUNCATED_OUTPUT", `MemProcFS output does not end with a complete record: ${specification.name}`);
+    return { name: specification.name, kind: specification.kind, filePath, sizeBytes: stat.size, modifiedMs: stat.mtimeMs, recordType: specification.recordType, source: specification.source };
+  } finally { fs.closeSync(descriptor); }
+}
+
 function inspectMemProcFsOutputs({ mountRoot, contract = loadMemProcFsOutputContract() }) {
   const csvRoot = path.resolve(mountRoot, ...contract.completion.csvDirectory.split("/"));
   const results = [];
@@ -110,6 +134,14 @@ function inspectMemProcFsOutputs({ mountRoot, contract = loadMemProcFsOutputCont
       continue;
     }
     results.push(inspectMemProcFsCsvFile(filePath, specification));
+  }
+  for (const specification of contract.supplementalFiles || []) {
+    const filePath = path.resolve(mountRoot, ...specification.mountRelativePath.split("/"));
+    if (!fs.existsSync(filePath)) {
+      if (specification.required) throw new MemProcFsOutputError("MISSING_OUTPUT", `Required MemProcFS output is missing: ${specification.name}`);
+      continue;
+    }
+    results.push(inspectMemProcFsJsonlFile(filePath, specification));
   }
   return { contractId: contract.contractId, engine: contract.engine, csvRoot, files: results };
 }
@@ -162,7 +194,7 @@ async function preserveMemProcFsOutputs({ mountRoot, destinationRoot, contract =
         throw new MemProcFsOutputError("COPY_HASH_MISMATCH", `Hash mismatch while preserving ${output.name}`);
       }
       try { fs.chmodSync(target, 0o444); } catch {}
-      files.push({ name: output.name, sizeBytes: output.sizeBytes, sha256: sourceHash.digestHex, columns: output.columns, extraColumns: output.extraColumns });
+      files.push({ name: output.name, kind: output.kind || "csv", sizeBytes: output.sizeBytes, sha256: sourceHash.digestHex, columns: output.columns || null, extraColumns: output.extraColumns || [] });
     }
     const manifest = { schema: "flair.memprocfs-preserved-output/1.0.0", contractId: contract.contractId, engine: contract.engine, files };
     fs.writeFileSync(path.join(destination, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
@@ -179,6 +211,7 @@ module.exports = {
   MemProcFsOutputError,
   loadMemProcFsOutputContract,
   inspectMemProcFsCsvFile,
+  inspectMemProcFsJsonlFile,
   inspectMemProcFsOutputs,
   createMemProcFsCompletionObserver,
   preserveMemProcFsOutputs,

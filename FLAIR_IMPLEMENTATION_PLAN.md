@@ -1,6 +1,6 @@
 # FLAIR Stage 2 Implementation Plan
 
-Status: Phase 3 implementation in progress, 2026-11-22. This plan does not authorize acquisition, AI, reporting automation, or work outside the selected implementation phase. Current implementation status and remaining gates are tracked in [`docs/PHASE1_IMPLEMENTATION_STATUS.md`](docs/PHASE1_IMPLEMENTATION_STATUS.md), [`docs/PHASE2_IMPLEMENTATION_STATUS.md`](docs/PHASE2_IMPLEMENTATION_STATUS.md), and [`docs/PHASE3_IMPLEMENTATION_STATUS.md`](docs/PHASE3_IMPLEMENTATION_STATUS.md).
+Status: Phase 3 contract implementation in progress, updated 2026-11-23. The consolidated `P3-004`–`P3-016` pass is code-complete where documented, but real-build/vendor-fixture qualification gates remain. This plan does not authorize acquisition, AI, reporting automation, or work outside the selected implementation phase. Current implementation status and remaining gates are tracked in [`docs/PHASE1_IMPLEMENTATION_STATUS.md`](docs/PHASE1_IMPLEMENTATION_STATUS.md), [`docs/PHASE2_IMPLEMENTATION_STATUS.md`](docs/PHASE2_IMPLEMENTATION_STATUS.md), and [`docs/PHASE3_IMPLEMENTATION_STATUS.md`](docs/PHASE3_IMPLEMENTATION_STATUS.md).
 
 Companion documents:
 
@@ -123,6 +123,7 @@ Goal: extend artifact coverage after canonical-parser and licence decisions.
 | FLAIR-P3-008b | Implement core memory extractors and normalization | P3-008a, P1-003 | OS/process/module/VAD/handle/network records stream into typed tables with stable IDs, address locators and coverage |
 | FLAIR-P3-008b-01 | Pin and preserve MemProcFS forensic-output contract | P3-008a | v5.19 progress and core CSV headers are source-cited; completion requires stable validated outputs; raw outputs are copied before unmount with SHA-256 and unknown appended columns preserved |
 | FLAIR-P3-008b-02 | Normalize preserved core MemProcFS records | P3-008b-01, P1-003 | Process, module, handle and network CSVs stream into typed metadata tables with stable IDs, EPROCESS-aware joins, UTC handling, file/row locators, coverage and unmapped fields |
+| FLAIR-P3-008b-03 | Qualify and normalize MemProcFS VAD regions | P3-008b-02 | Pinned v5.19 forensic JSON records stream into `memory_regions`; address/size consistency, process linkage, protection/type/path, commit/page counts, raw fields and invalid/orphan coverage are preserved |
 | FLAIR-P3-008c | Implement process tree and anomaly analytics | P3-008b | Independently implemented parent/child, count, user-context, WMI, path/name masquerading and suspicious-port rules are versioned, explainable and fixture-tested |
 | FLAIR-P3-008d | Implement memory artifact recovery routing | P3-008b, P3-002 | Recovered EVTX/registry/Amcache/Shimcache/LNK/browser artifacts use canonical FLAIR parsers and preserve dump/address/extraction provenance; no EZ/Zircolite subprocess |
 | FLAIR-P3-008e | Add optional managed YARA memory scanning | P3-008a, P0-004 | Use approved MemProcFS YARA capability/rules; bounded scanning, cancellation, hashes and match addresses; disabled unless analyst selects a ruleset |
@@ -136,6 +137,8 @@ Goal: extend artifact coverage after canonical-parser and licence decisions.
 | FLAIR-P3-014 | Add Triager processed-package importer | P3-009, P3-013 | Categorized CSV/log packages import with machine/tool/source attribution, malformed-file isolation and no dependency on Triager's SQLite/web schema |
 | FLAIR-P3-015 | Qualify bulk_extractor optional adapter/importer | P2-001, P0-004 | Windows execution path or import-only fallback decided; feature/DFXML outputs preserve offsets; GPL/transitive licence, cancellation, disk growth and sensitive-data tests pass |
 | FLAIR-P3-016 | RegRipper registry parity and importer | P3-002 | Selected plugins benchmarked against Juntei/RECmd with replayed-hive fixtures; textual/TLN output retains plugin identity; no automatic duplicate records |
+
+Implementation checkpoint (2026-11-23): the consolidated code pass provides the versioned profile catalog, fail-closed managed command plans, profile-attributed canonical imports, schema v7 memory findings/recovery records, explainable memory analytics, opt-in YARA policy, Memory workspace, and reusable detail panel. This does **not** waive the acceptance criteria above. Exact third-party builds, real output corpora, legal approvals, bulk_extractor DFXML/feature normalization, RegRipper TLN/text normalization, Triager recursive-package qualification, Registry Hunter producer identification, and memory extraction/YARA execution remain explicit release gates. See [`docs/PHASE3_IMPLEMENTATION_STATUS.md`](docs/PHASE3_IMPLEMENTATION_STATUS.md) for the per-task split.
 
 Phase acceptance:
 

@@ -49,6 +49,11 @@ contextBridge.exposeInMainWorld("tle", {
   selectJunteiPackage: () => ipcRenderer.invoke("juntei-package-select"),
   inspectJunteiPackage: (rootPath, reportedVersion) => ipcRenderer.invoke("juntei-package-inspect", { rootPath, reportedVersion }),
   importJunteiPackage: (payload) => ipcRenderer.invoke("juntei-package-import", payload),
+  listPhase3ToolProfiles: () => ipcRenderer.invoke("phase3-tool-profiles"),
+  inspectPhase3ToolSource: (profileId, filePath) => ipcRenderer.invoke("phase3-tool-inspect", { profileId, filePath }),
+  importPhase3ToolResults: (payload) => ipcRenderer.invoke("phase3-tool-import", payload),
+  listMemoryInvestigation: (options) => ipcRenderer.invoke("memory-investigation-list", options || {}),
+  analyzeMemoryRun: (memoryRunId) => ipcRenderer.invoke("memory-investigation-analyze", { memoryRunId }),
   // File operations
   openFileDialog: () => ipcRenderer.invoke("open-file-dialog"),
   openAiSource: (filePath, lineNumber) => ipcRenderer.invoke("open-ai-source", { filePath, lineNumber }),

@@ -213,9 +213,57 @@ Dokany qualification now pins `v2.2.0.1000` and read-only checks the exact libra
 
 The mount lifecycle state machine is implemented independently of the real engine. It requires a durable drive lease and Job Object plan, waits for explicit mount and forensic-completion signals, terminates the contained engine, and confirms drive disappearance before releasing the letter. Crashes that leave a drive present produce a quarantined stale lease. Current tests use synthetic probes/supervisors; no claim of real MemProcFS/Dokany compatibility is made yet.
 
-The completion signal is no longer an unspecified callback. [`qualification/memprocfs-output-contract-v5.19.json`](../qualification/memprocfs-output-contract-v5.19.json) pins the upstream v5.19 `process.csv`, `modules.csv`, `handles.csv`, and `net.csv` headers to their source paths and blob hashes. [`electron/memory/memprocfs-output-contract.js`](../electron/memory/memprocfs-output-contract.js) requires documented progress `100`, validates regular newline-complete CSVs, observes an unchanged size/mtime snapshot twice, and then copies the raw files before unmount. The copy is re-hashed, made read-only where supported, and described by `flair.memprocfs-preserved-output/1.0.0`; appended unknown columns and their bytes are retained. A missing, reordered, truncated, linked or hash-mutated output fails closed.
+The completion signal is no longer an unspecified callback. [`qualification/memprocfs-output-contract-v5.19.json`](../qualification/memprocfs-output-contract-v5.19.json) pins the upstream v5.19 `process.csv`, `modules.csv`, `handles.csv`, `net.csv`, and forensic `general.json` sources to source paths and blob hashes. [`electron/memory/memprocfs-output-contract.js`](../electron/memory/memprocfs-output-contract.js) requires documented progress `100`, validates regular newline-complete files and their CSV/JSON envelope, observes an unchanged size/mtime snapshot twice, and then copies the raw files before unmount. The copy is re-hashed, made read-only where supported, and described by `flair.memprocfs-preserved-output/1.0.0`; appended unknown fields and their bytes are retained. A missing, reordered, truncated, linked or hash-mutated output fails closed.
 
 `FLAIR-P3-008b-02` now streams a valid preserved package into typed SQLite control/evidence tables through [`electron/memory/memprocfs-normalizer.js`](../electron/memory/memprocfs-normalizer.js). It creates stable memory image/run/source identities and typed process, module, handle and network rows. Process identity is `EPROCESS`-anchored; PID joins are never silently treated as unique. Source paths, row numbers, complete raw values and appended fields remain queryable, while coverage records orphans, ambiguity and invalid values. This is synthetic-fixture verified and does not yet qualify real v5.19 output or enable the engine.
+
+`FLAIR-P3-008b-03` extends that normalizer with bounded JSONL processing and schema v6 `memory_regions`. It imports only v5.19 `GEN`/`vad` records, validates that `end - start + 1` equals the declared size, and retains VAD object address, process link, protection, region type, mapped description, commit charge, page count and original JSON. Invalid ranges are counted and left in the preserved native file rather than inserted as trusted typed facts.
+
+## Phase 3 consolidated tool boundary
+
+The machine-readable source of truth is [`qualification/phase3-tool-profiles-v1.json`](../qualification/phase3-tool-profiles-v1.json). Profiles are one of:
+
+- `managed-external`: FLAIR may build a reviewed argv plan for an analyst-approved exact executable hash. Chainsaw v2, Volatility 3, and bulk_extractor are the only entries in this batch.
+- `import-only`: FLAIR accepts previously produced files but cannot start the producer. This covers EZ Tools, MemProcFS-Analyzer legacy output, THOR, Autorunsc, Triager packages, and RegRipper.
+- `profile-only`: a placeholder contract that cannot import or execute. Registry Hunter stays here because the producer identity is not verified.
+
+The catalog validation and lookup code is [`electron/tools/phase3-profile-catalog.js`](../electron/tools/phase3-profile-catalog.js); managed command construction is isolated in [`electron/tools/adapters/phase3-command-plans.js`](../electron/tools/adapters/phase3-command-plans.js). Every plan uses an executable plus an argv array, `shell:false`, absolute paths, and `network:false`. Import-only/profile-only entries fail before command construction.
+
+```text
+Evidence / prior tool output
+  |
+  +-- EVTX directory --------> Chainsaw v2 plan -----> JSON/JSONL --+
+  |                                                                 |
+  +-- Memory image ----------> MemProcFS native ----> typed memory --+--> provenance/detail panels
+  |        |                       |                    |             |
+  |        +--> Volatility 3 plan -+--> plugin JSON ---+             +--> findings and pivots
+  |                                +--> recovered files --> allowlisted canonical parsers
+  |                                +--> optional YARA (explicit local rules only)
+  |
+  +-- Windows artifact ------> EZ Tools (outside FLAIR) --> profile CSV ----+
+  +-- Scanner output --------> THOR / Autorunsc ----------> profile files --+--> canonical scanner records
+  +-- Triage package --------> Triager (outside FLAIR) ---> categories -----+
+  +-- Registry hives --------> RegRipper (outside FLAIR) -> text/TLN gate --+
+  +-- Disk/image ------------> bulk_extractor plan -------> feature/DFXML gate
+```
+
+Verified code behavior:
+
+- Profile imports preserve the original source via the existing canonical importer, retain unmapped fields, and add a `tool_profile_imports` qualification record ([`tool-profile-importer.js`](../electron/imports/tool-profile-importer.js), [`scanner-result-importer.js`](../electron/imports/scanner-result-importer.js)).
+- The UI exposes enabled profiles in Scanner Imports. A disabled `profile-only` entry communicates the Registry Hunter block rather than guessing ([`CaseShell.jsx`](../src/app/CaseShell.jsx)).
+- Chainsaw requires local rules and JSON output. Volatility requires a local symbol directory and validated plugin identifier. bulk_extractor accepts only simple scanner names and never emits destructive `-Z` ([command-plan tests](../tests/flair-phase3-integration-batch.test.js)).
+- MemProcFS-Analyzer legacy data is never recorded as a MemProcFS native analysis run. Its producer identity remains visible in the profile import record.
+
+Unverified/release-gated assumptions:
+
+- EZ Tools frequently append CSV columns, but each selected tool/build still needs a fixture and licence review; FLAIR does not redistribute those binaries.
+- THOR JSON v2 is the intended complete interchange; the legacy CSV profile is limited and must not be presented as complete scan coverage. THOR binaries and signatures are proprietary and are never bundled.
+- Autorunsc CSV is the implemented interchange. VirusTotal switches must not be used in the offline profile. XML is not qualified by this implementation.
+- Triager is treated as a collector/orchestrator. Its nested KAPE, Velociraptor, UAC, Aralez, and other tool outputs retain their own licences and schemas. The seven category names are a discovery contract, not evidence that every category exists in every package.
+- bulk_extractor feature rows and DFXML still require real v2.2 fixtures, disk-growth/cancellation testing, and a GPL/transitive packaging decision before its command plan becomes a runnable adapter.
+- RegRipper's textual/TLN plugin output needs exact-commit fixtures and parity measurement against Juntei/RECmd. Transaction logs are not assumed to have been replayed.
+
+Authoritative upstream references used for these boundaries: [Chainsaw](https://github.com/WithSecureLabs/chainsaw), [Volatility 3](https://github.com/volatilityfoundation/volatility3), [Triager](https://github.com/cristianzsh/triager), [bulk_extractor](https://github.com/simsong/bulk_extractor), [RegRipper 3.0](https://github.com/keydet89/RegRipper3.0), [Microsoft Autoruns](https://learn.microsoft.com/sysinternals/downloads/autoruns), [THOR manual](https://www.nextron-systems.com/wp-content/uploads/2024/01/THOR_Manual.pdf), and [Eric Zimmerman tools](https://ericzimmerman.github.io/#!index.md).
 
 ### 4.2 Triager compatibility decision
 

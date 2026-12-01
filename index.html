@@ -17,6 +17,9 @@
       ::-webkit-scrollbar-corner { background: var(--tle-bg, #0f1114); }
       ::selection { background: var(--tle-selection, rgba(232, 93, 42, 0.3)); }
       input::placeholder, textarea::placeholder { color: var(--tle-text-muted, #948e88); opacity: 1; }
+      /* P4-010: the skip link is the first tab stop in the case shell; it is off-screen
+         until focused so mouse users never see it. */
+      .flair-skip-link:focus { left: 14px !important; outline: 2px solid var(--tle-text, #edf0f4); outline-offset: 2px; }
       .pt-row:hover { background: rgba(110,118,129,0.06) !important; }
       .pt-row.pt-sel:hover { background: inherit !important; }
     </style>

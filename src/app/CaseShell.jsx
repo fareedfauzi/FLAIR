@@ -315,19 +315,31 @@ export default function CaseShell({ children }) {
   };
   if (!active) return <StartScreen cases={cases} refresh={refresh} onOpened={(item) => { setActive(item); setView("dashboard"); }} />;
   return <div style={{ minHeight: "100vh", background: palette.bg, color: palette.text }}>
+    {/* P4-010: keyboard users must be able to jump past the nav without tabbing it. */}
+    <a href="#flair-main" className="flair-skip-link" style={{
+      position: "absolute", left: -9999, top: 8, zIndex: 10, background: palette.accent, color: "#15120a",
+      padding: "8px 12px", borderRadius: 7, fontWeight: 700, textDecoration: "none",
+    }}>Skip to content</a>
     <header style={{ height: 48, display: "flex", alignItems: "center", gap: 8, padding: "0 14px", background: palette.panel, borderBottom: `1px solid ${palette.border}` }}>
       <strong style={{ color: palette.accent, marginRight: 12 }}>FLAIR</strong>
       {[["dashboard", "Case"], ["timeline", "Timeline"], ["case-timeline", "Case timeline"], ["detections", "Detections"],
         ["logons", "Logons"], ["export", "Export"], ["evidence", "Evidence"], ["processing", "Processing"], ["memory", "Memory"],
-        ["scanner-imports", "Scanner imports"]].map(([id, label]) => <button key={id} onClick={() => go(id)} style={{ background: view === id ? palette.panel2 : "transparent", border: 0, color: view === id ? palette.text : palette.muted, borderRadius: 6, padding: "7px 10px", cursor: "pointer" }}>{label}</button>)}
+        ["scanner-imports", "Scanner imports"]].map(([id, label]) => <button
+        key={id}
+        onClick={() => go(id)}
+        aria-current={view === id ? "page" : undefined}
+        style={{ background: view === id ? palette.panel2 : "transparent", border: 0, color: view === id ? palette.text : palette.muted, borderRadius: 6, padding: "7px 10px", cursor: "pointer" }}
+      >{label}</button>)}
       <span style={{ marginLeft: "auto", color: palette.muted, fontSize: 12 }}>{active.name} · {active.mode}</span>
       <Button style={{ padding: "6px 10px", fontSize: 12 }} onClick={async () => { await window.tle.closeCase(); setActive(null); setDashboard(null); setView("dashboard"); await refresh(); }}>Switch case</Button>
     </header>
+    <div id="flair-main" tabIndex={-1}>
     {view === "timeline" ? children
       : view === "case-timeline" ? <CaseTimeline />
         : view === "detections" ? <DetectionExplorer />
           : view === "logons" ? <AuthenticationGraph />
             : view === "export" ? <ExportView />
             : view === "evidence" ? <EvidenceExplorer rows={evidence} reload={() => go("evidence")} /> : view === "processing" ? <ProcessingDashboard /> : view === "memory" ? <MemoryInvestigation /> : view === "scanner-imports" ? <ScannerImports /> : dashboard && <Dashboard data={dashboard} go={go} />}
+    </div>
   </div>;
 }

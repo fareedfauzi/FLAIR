@@ -24,19 +24,20 @@ per-tab `data`/`bookmarks`/`tags` tables are untouched.
 | --- | --- | --- |
 | **P4-001** Canonical event/artifact/detection schema | **Done (data plane)** | `analytics-migrations.js` v2, `electron/db/canonical-writer.js` |
 | **P4-002** Case-wide query service, keyset pagination, no renderer SQL | **Done** | `electron/db/case-query-service.js`, `electron/ipc/phase4-handlers.js` |
-| **P4-003** Cross-host / cross-evidence timeline facets | **Backend done, UI pending** | `CaseQueryService.facets()`, `queryEventFacets` |
-| **P4-004** Detection Explorer (distinct cross-tool hits, pivot to native hit) | **Backend done, UI pending** | `CaseQueryService.detections()` / `.pivot()`, `queryDetections`, `pivotRecord` |
+| **P4-003** Cross-host / cross-evidence timeline facets | **Done** | `CaseQueryService.facets()`, `queryEventFacets`, `src/app/InvestigationViews.jsx` (`CaseTimeline`) |
+| **P4-004** Detection Explorer (distinct cross-tool hits, pivot to native hit) | **Done** | `CaseQueryService.detections()` / `.pivot()`, `queryDetections`, `pivotRecord`, `DetectionExplorer` |
 | **P4-005** Persist analysis results with algorithm/version/parameters | **Done** | `analysis_result_sets` + `AnalystService.persistAnalysisResult` |
 | **P4-006** Notes & findings with revisions, enums, assignment, audit | **Done** | `notes`, `findings`, `analyst_revisions`, `record_links` |
 | **P4-007** Case-wide bookmarks & tags (no tab rowid) | **Done** | `bookmarks`, `tags`, `tag_assignments` |
 | **P4-008** Correlation records (versioned, inspectable) | **Done** | `correlations`, `correlation_members` |
 | **P4-009** Activity / audit view (append-only) | **Done** | `audit_events` + `AnalystService.listActivity` |
-| **P4-010** Accessibility, keyboard map, large-grid performance | **Not started (renderer)** | — |
-| **P4-011** Native authentication / logon graph | **Backend done, UI pending** | `authentication_entities/edges/edge_events`, `rebuildAuthenticationGraph`, `authGraph` |
+| **P4-010** Accessibility, keyboard map, large-grid performance | **Partial** — keyboard/ARIA baseline + measured query path; no screen-reader or rendered-grid testing | `docs/KEYBOARD_MAP.md`, `tests/flair-phase4-accessibility.test.js`, `scripts/bench-query.js`, `docs/PHASE4_PERFORMANCE.md` |
+| **P4-011** Native authentication / logon graph | **Done** | `authentication_entities/edges/edge_events`, `rebuildAuthenticationGraph`, `authGraph`, `AuthenticationGraph` |
 
-"Backend done, UI pending" means the data and IPC surface exist and are tested, but
-no React view consumes them yet. Those views need an Electron GUI session, which is
-not available in the environment this branch was written in.
+The canonical plane is now populated by the import path rather than by tests alone:
+`electron/db/canonical-ingest.js` stages imported tab rows, validates them and merges
+them in one transaction per import batch (metadata migration v10, analytics migration
+v4). Re-importing the same evidence inserts nothing and records an observation instead.
 
 ---
 
@@ -227,16 +228,22 @@ the live renderer). No Phase 4 test depends on the host timezone.
 
 ## Known gaps / follow-ups
 
-1. **Import wiring** — adapters still write legacy tab tables; call
-   `getCanonicalWriter()` from the importers to populate the canonical plane.
-2. **Renderer (P4-003/004/010)** — timeline facet rail, Detection Explorer and the
-   accessibility/keyboard pass are not implemented. `window.tle.queryEvents` /
-   `queryEventFacets` / `queryDetections` / `pivotRecord` are the intended entry
-   points.
+1. **Screen-reader verification (P4-010)** — the ARIA and keyboard baseline exists and
+   is asserted by test, but nobody has driven the app with NVDA or Narrator on Windows.
+   That is a human, GUI-bound check; do not read the test file as a conformance claim.
+2. **Rendered-grid performance (P4-010)** — `docs/PHASE4_PERFORMANCE.md` measures the
+   query path (page, facets, pivot, search) to 1M canonical rows. React render/layout
+   cost for the virtualised grid was not instrumented, and 10M rows was not run (it
+   does not fit on this machine's disk).
 3. **Detection Explorer grouping** — the query returns rule identity per hit; the
    cross-tool "same detection, different tool" grouping is a renderer concern on top
-   of `rule_key + rule_sha256`.
-4. **Auth graph UI** — the graph is queryable but not drawn.
+   of `rule_key + rule_sha256`. The current view lists hits with their rule identity
+   and does not collapse identical detections across tools.
+4. **Per-parser mapping depth** — `canonical-ingest.js` maps EVTX, MFT, USN and Plaso
+   fields onto canonical columns and typed facets; every other parser falls back to
+   `mapGenericRow`, which fills the canonical event but no typed facets. Those parsers
+   still produce correct legacy tabs; they just contribute less to facet and graph
+   views until they get a mapper.
 5. **Fixed during this work** — `CaseService.openCase` queued an orchestrator drain
    that could fire after `closeCase()` had nulled the orchestrator (crash on rapid
    open→close); the drain now only runs for the orchestrator it was queued for.

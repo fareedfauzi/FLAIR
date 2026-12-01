@@ -58,10 +58,13 @@ function ErrorBanner({ message }) {
 function EventTable({ rows, onPivot }) {
   if (!rows.length) return null;
   return <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+    <caption style={{ textAlign: "left", color: palette.muted, fontSize: 11, paddingBottom: 6 }}>
+      Canonical events, newest page first. Each row exposes a pivot action.
+    </caption>
     <thead>
       <tr style={{ color: palette.muted, textAlign: "left" }}>
         {["Time (UTC)", "Category", "Action", "Computer", "User", "Event", "Summary", "Provenance"].map((heading) =>
-          <th key={heading} style={{ padding: "6px 8px", borderBottom: `1px solid ${palette.border}`, fontWeight: 600 }}>{heading}</th>)}
+          <th key={heading} scope="col" style={{ padding: "6px 8px", borderBottom: `1px solid ${palette.border}`, fontWeight: 600 }}>{heading}</th>)}
       </tr>
     </thead>
     <tbody>
@@ -76,7 +79,11 @@ function EventTable({ rows, onPivot }) {
         <td style={{ padding: "6px 8px" }}>{row.source_event_code || "—"}</td>
         <td style={{ padding: "6px 8px", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.summary || row.message || "—"}</td>
         <td style={{ padding: "6px 8px" }}>
-          <button onClick={() => onPivot(row.record_id)} style={{ background: "transparent", border: 0, color: palette.accent, cursor: "pointer", padding: 0, font: "inherit" }}>pivot</button>
+          <button
+            onClick={() => onPivot(row.record_id)}
+            aria-label={`Pivot record ${row.record_id}${row.summary ? `: ${row.summary}` : ""}`}
+            style={{ background: "transparent", border: 0, color: palette.accent, cursor: "pointer", padding: 0, font: "inherit" }}
+          >pivot</button>
         </td>
       </tr>)}
     </tbody>
@@ -183,13 +190,14 @@ export function CaseTimeline() {
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 260px", gap: 14 }}>
       <div>
         <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search message, host, user…"
+          <input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search canonical events" placeholder="Search message, host, user…"
             onKeyDown={(event) => { if (event.key === "Enter") load({ filters }); }}
             style={{ flex: 1, background: palette.panel, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 7, padding: "8px 10px" }} />
           <Button primary disabled={busy} onClick={() => load({ filters })}>Search</Button>
           <Button disabled={busy} onClick={() => { setSearch(""); setCategory(""); setHost(""); load({ filters: {} }); }}>Clear</Button>
         </div>
         <Panel title={`${page.rows.length} record${page.rows.length === 1 ? "" : "s"} loaded`} subtitle={busy ? "querying…" : page.hasMore ? "more available" : "end of results"}>
+          <div aria-live="polite" style={{ position: "absolute", left: -9999 }}>{busy ? "Query running" : `${page.rows.length} records loaded`}</div>
           {page.rows.length === 0
             ? <Empty>{busy ? "Querying the canonical plane…" : "No canonical events match this filter. If evidence was imported before the canonical ingest existed, re-import it or use the timeline tab view."}</Empty>
             : <EventTable rows={page.rows} onPivot={openPivot} />}
@@ -204,6 +212,7 @@ export function CaseTimeline() {
           <div key={label} style={{ marginBottom: 14 }}>
             <div style={{ color: palette.muted, fontSize: 11, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 5 }}>{label}</div>
             {values.slice(0, 12).map((entry) => <button key={String(entry.value)}
+              aria-label={`Filter by ${label} ${entry.value ?? "none"}, ${entry.count} records`}
               onClick={() => { if (label === "Category") setCategory(entry.value || ""); if (label === "Host") setHost(entry.value || ""); }}
               style={{ display: "flex", justifyContent: "space-between", width: "100%", gap: 8, background: "transparent", border: 0, color: palette.text, padding: "3px 0", cursor: "pointer", font: "inherit", textAlign: "left" }}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.value ?? "(none)"}</span>
@@ -251,7 +260,7 @@ export function DetectionExplorer() {
     </p>
     <ErrorBanner message={error} />
     <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-      <select value={severity} onChange={(event) => setSeverity(event.target.value)}
+      <select value={severity} aria-label="Filter detections by severity" onChange={(event) => setSeverity(event.target.value)}
         style={{ background: palette.panel, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 7, padding: "8px 10px" }}>
         <option value="">All severities</option>
         {["critical", "high", "medium", "low", "informational"].map((level) => <option key={level} value={level}>{level}</option>)}
@@ -264,7 +273,7 @@ export function DetectionExplorer() {
         : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead><tr style={{ color: palette.muted, textAlign: "left" }}>
             {["Time (UTC)", "Severity", "Title", "Rule", "Ruleset", "Tool execution", "Supporting records"].map((heading) =>
-              <th key={heading} style={{ padding: "6px 8px", borderBottom: `1px solid ${palette.border}`, fontWeight: 600 }}>{heading}</th>)}
+              <th key={heading} scope="col" style={{ padding: "6px 8px", borderBottom: `1px solid ${palette.border}`, fontWeight: 600 }}>{heading}</th>)}
           </tr></thead>
           <tbody>{data.rows.map((row) => <tr key={row.detection_hit_id} style={{ borderBottom: `1px solid ${palette.border}` }}>
             <td style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>{row.timestamp_utc || "—"}</td>
@@ -321,7 +330,7 @@ export function AuthenticationGraph() {
     </p>
     <ErrorBanner message={error} />
     <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-      <select value={edgeType} onChange={(event) => setEdgeType(event.target.value)}
+      <select value={edgeType} aria-label="Filter logon edges by type" onChange={(event) => setEdgeType(event.target.value)}
         style={{ background: palette.panel, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 7, padding: "8px 10px" }}>
         <option value="">All edge types</option>
         {edgeTypes.map((type) => <option key={type} value={type}>{type}</option>)}
@@ -335,9 +344,15 @@ export function AuthenticationGraph() {
           : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead><tr style={{ color: palette.muted, textAlign: "left" }}>
               {["Type", "From", "To", "Events", "Success", "Failure", "First seen", "Last seen"].map((heading) =>
-                <th key={heading} style={{ padding: "6px 8px", borderBottom: `1px solid ${palette.border}`, fontWeight: 600 }}>{heading}</th>)}
+                <th key={heading} scope="col" style={{ padding: "6px 8px", borderBottom: `1px solid ${palette.border}`, fontWeight: 600 }}>{heading}</th>)}
             </tr></thead>
-            <tbody>{data.edges.map((edge) => <tr key={edge.auth_edge_id} onClick={() => openEdge(edge)}
+            <tbody>{data.edges.map((edge) => <tr key={edge.auth_edge_id}
+              onClick={() => openEdge(edge)}
+              onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openEdge(edge); } }}
+              tabIndex={0}
+              role="button"
+              aria-pressed={selected?.auth_edge_id === edge.auth_edge_id}
+              aria-label={`Logon edge ${edge.source_display || edge.source_entity_id} to ${edge.target_display || edge.target_entity_id}, ${edge.event_count} events, ${edge.failure_count} failures`}
               style={{ borderBottom: `1px solid ${palette.border}`, cursor: "pointer", background: selected?.auth_edge_id === edge.auth_edge_id ? palette.panel2 : "transparent" }}>
               <td style={{ padding: "6px 8px" }}>{edge.edge_type}</td>
               <td style={{ padding: "6px 8px" }}>{edge.source_display || edge.source_entity_id}</td>

@@ -281,3 +281,52 @@ test("CaseService exposes the ingest path and the batch ledger", async (t) => {
   assert.equal(page.rows.length, 1);
   assert.equal(page.rows[0].message, "hello");
 });
+
+test("Linux and cloud logons reach the canonical plane and the authentication graph", async (t) => {
+  const { root, ingest, query, evidenceId, connection } = await setup(t);
+
+  // A parsed Linux auth.log tab, exactly as parsers/platform-logs.js produces it.
+  const headers = ["Time", "Time Note", "Host", "Program", "PID", "Event Type", "User", "Source IP", "Outcome", "Severity", "Message", "Source"];
+  const rows = [
+    ["2026-01-05 08:14:22.000", "year from file time", "web01", "sshd", "2101", "ssh-accept", "deploy", "203.0.113.44", "success", "", "Accepted publickey for deploy from 203.0.113.44 port 51234 ssh2", "auth.log"],
+    ["2026-01-05 08:16:10.000", "year from file time", "web01", "sshd", "2244", "ssh-failure", "admin", "198.51.100.9", "failure", "", "Failed password for invalid user admin from 198.51.100.9 port 40022 ssh2", "auth.log"],
+    ["2026-01-05 08:14:25.000", "year from file time", "web01", "sudo", "", "sudo-command", "alice", "", "success", "", "alice : TTY=pts/0 ; USER=root ; COMMAND=/usr/bin/apt update", "auth.log"],
+  ];
+  const dbPath = await createTabDb(root, "auth-log.db", headers, rows);
+
+  const summary = await ingest.ingestTab({
+    tabId: "tab_linux", dbPath, filePath: "/evidence/auth.log",
+    headers, tsColumns: ["Time"], evidenceId,
+    parserId: parserIdForSource({ sourceFormat: "linux-syslog", filePath: "/evidence/auth.log" }),
+  });
+
+  assert.equal(summary.parserId, PARSER_IDS.linuxSyslog, "the platform parser is recorded, not the CSV fallback");
+  assert.equal(summary.inserted, 3);
+  assert.equal(summary.facets, 3, "ssh accept, ssh failure and sudo all produce auth facets");
+
+  const page = await query.page({ limit: 10, sortDirection: "asc" });
+  assert.equal(page.rows.length, 3);
+  assert.equal(page.rows[0].category, "authentication");
+  assert.equal(page.rows[0].action, "logon");
+  assert.equal(page.rows[0].computer_name, "web01");
+  assert.equal(page.rows[0].user_name, "deploy");
+  assert.equal(page.rows[1].action, "privilege-use", "sudo is a privilege use, not a logon");
+  assert.equal(page.rows[2].action, "logon-failed");
+
+  // A derived timestamp is recorded as derived, not as if the file stated the year.
+  assert.equal(page.rows[0].timestamp_status, "derived");
+
+  const authFacets = (await connection.runAndReadAll(
+    "SELECT source_account, source_ip, logon_type FROM authentication_facets ORDER BY logon_type",
+  )).getRowObjects();
+  assert.equal(authFacets.length, 3);
+  // An empty source IP becomes NULL in the facet table, never an empty string that would
+  // later join to nothing.
+  assert.deepEqual(authFacets.map((row) => row.source_ip).sort(), ["198.51.100.9", "203.0.113.44", null]);
+
+  // The logon graph is rebuilt from those facets; before this mapper it only ever held
+  // Windows 4624s and a Linux case showed an empty graph.
+  const graph = await query.authGraph({ limit: 50 });
+  assert.ok(graph.edges.length >= 1, `expected logon edges, got ${JSON.stringify(graph)}`);
+  assert.ok(graph.edges.some((edge) => edge.event_count >= 1));
+});

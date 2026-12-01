@@ -476,10 +476,22 @@ export default function MenuBar({
         { label: "USN Journal Analysis", icon: ic(<><rect x="3" y="3" width="18" height="18" rx="2" fill={(th.accent) + "14"}/><path d="M7 7h10M7 11h10M7 15h6"/><circle cx="17" cy="15" r="2" fill={th.warning} stroke="none" opacity="0.7"/></>), action: () => { if (ct?.dataReady) setModal(openUsnAnalysisModal()); }, disabled: !ct?.dataReady || ct?.sourceFormat !== "raw-usnjrnl" },
       ] },
       ] },
-      { group: "Coming soon", badge: "3 platforms", comingSoon: true, icon: ic(<><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></>, th.textMuted), items: [
-        { label: "Linux artifact analyzers", detail: "auth, shell history, persistence, auditd, SSH", icon: ic(<><rect x="3" y="4" width="18" height="13" rx="2"/><polyline points="7 9 10 11.5 7 14"/><line x1="12" y1="14" x2="16" y2="14"/></>, th.textMuted), disabled: true, comingSoon: true },
-        { label: "macOS artifact analyzers", detail: "unified logs, persistence, FSEvents, quarantine, TCC", icon: ic(<><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></>, th.textMuted), disabled: true, comingSoon: true },
-        { label: "Cloud log analyzers", detail: "AWS, Azure, M365, GCP, Okta", icon: ic(<><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></>, th.textMuted), disabled: true, comingSoon: true },
+      // ── Linux / macOS / cloud log families. Each entry imports the exports those
+      // platforms actually produce; the parser dispatcher identifies the format from
+      // the file's contents, so the dialog is the same one File → Open uses.
+      { group: "Linux", icon: ic(<><rect x="3" y="4" width="18" height="13" rx="2"/><polyline points="7 9 10 11.5 7 14"/><line x1="12" y1="14" x2="16" y2="14"/></>, th.accent), items: [
+        { label: "Import auth.log / secure", detail: "/var/log/auth.log, /var/log/secure, rsyslog or journalctl text output. Classifies sshd, sudo, su, cron and session events with user and source IP.", icon: ic(<><path d="M12 2l7 4v6c0 5-3 8-7 10-4-2-7-5-7-10V6z" fill={(th.accent) + "18"} stroke={th.accent}/><path d="M9 12l2 2 4-4" stroke={th.accent}/></>), action: () => tle.openFileDialog() },
+        { label: "Import systemd journal (JSON)", detail: "journalctl -o json or -o json-pretty output, one object per line or a JSON array.", icon: ic(<><rect x="4" y="3" width="16" height="18" rx="2" fill={(th.accent) + "12"} stroke={th.accent}/><path d="M8 8h8M8 12h8M8 16h5" stroke={th.accent}/></>), action: () => tle.openFileDialog() },
+      ] },
+      { group: "macOS", icon: ic(<><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></>, th.accent), items: [
+        { label: "Import unified log", detail: "macOS `log show --style json` export. Subsystem, category, process and message are kept; security and TCC entries are typed.", icon: ic(<><rect x="3" y="4" width="18" height="12" rx="2" fill={(th.accent) + "12"} stroke={th.accent}/><path d="M7 20h10" stroke={th.accent}/></>), action: () => tle.openFileDialog() },
+      ] },
+      { group: "Cloud", badge: "5 sources", icon: ic(<><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></>, th.accent), items: [
+        { label: "Import AWS CloudTrail", detail: "CloudTrail JSON (array or {Records:[…]}). Source, event name, region, caller identity, source IP and error code become columns.", icon: ic(<><path d="M4 15h16M6 15V9M12 15V6M18 15v-4" stroke={th.accent} strokeWidth="2"/></>), action: () => tle.openFileDialog() },
+        { label: "Import Azure / Entra sign-in", detail: "Entra ID sign-in log JSON. User, application, IP, location, status, conditional access and risk are extracted.", icon: ic(<><rect x="4" y="4" width="16" height="16" rx="2" fill={(th.accent) + "12"} stroke={th.accent}/><path d="M8 12h8M12 8v8" stroke={th.accent}/></>), action: () => tle.openFileDialog() },
+        { label: "Import GCP audit log", detail: "Cloud Audit Log JSON with protoPayload. Method, principal, caller IP, resource and status become columns.", icon: ic(<><circle cx="12" cy="12" r="8" stroke={th.accent}/><path d="M4 12h16M12 4c3 3 3 13 0 16" stroke={th.accent} fill="none"/></>), action: () => tle.openFileDialog() },
+        { label: "Import Okta system log", detail: "Okta /api/v1/logs JSON. Event type, actor, source IP, outcome and severity become columns.", icon: ic(<><rect x="3" y="7" width="18" height="10" rx="5" fill={(th.accent) + "12"} stroke={th.accent}/><circle cx="8" cy="12" r="2" fill={th.accent}/><circle cx="16" cy="12" r="2" fill={th.accent}/></>), action: () => tle.openFileDialog() },
+        { label: "Import M365 unified audit", detail: "Office 365 Management Activity JSON. Operation, user, workload, client IP and result become columns.", icon: ic(<><path d="M4 6h7v7H4zM13 6h7v7h-7zM4 15h7v5H4zM13 15h7v5h-7z" fill={(th.accent) + "22"} stroke={th.accent}/></>), action: () => tle.openFileDialog() },
       ] },
       { section: "Export" },
       { label: "View AI Extraction Coverage", icon: ic(<><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></>, th.accent), action: () => setModal(openAiHistoryCoverageModal({ tabName: ct?.name, importNotice: ct?.importNotice, importMeta: ct?.aiHistoryImportMeta, failures: ct?.aiHistoryFailures })), disabled: !ct?.dataReady || !isAiHistorySourceFormat(ct?.sourceFormat) || !ct?.aiHistoryImportMeta },

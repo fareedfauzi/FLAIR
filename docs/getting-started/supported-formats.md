@@ -294,7 +294,15 @@ $J / $UsnJrnl (by name)    →  Raw USN Journal Parser
 .vhdx                        →  File → Open Triage Collection… (VHDX container + NTFS reader)
 AI app folders / stores      →  AI Query History parser
 Skysight segments / summaries →  Computer History parser (own tab, 54-column schema)
+auth.log / secure / syslog    →  Linux syslog parser (content-detected)
+journalctl -o json output     →  systemd journal parser
+log show --style json         →  macOS unified log parser
+CloudTrail / Entra / GCP / Okta / M365 JSON →  cloud audit log parsers
 ```
+
+Platform logs are detected by content, not extension, so `.json`, `.jsonl`, `.log`,
+`.txt` and extensionless exports all import. Column sets, derived fields and limits are
+documented in [PLATFORM_LOG_PARSERS.md](../PLATFORM_LOG_PARSERS.md).
 
 Files without a recognized extension are auto-detected by name patterns and magic bytes, so raw `$MFT` and `$J` files extracted by forensic tools work without renaming.
 

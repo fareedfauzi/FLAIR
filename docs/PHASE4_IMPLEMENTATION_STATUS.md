@@ -171,6 +171,13 @@ The rebuild is delete-then-insert for the case, so a corrected parser or a re-im
 cannot leave phantom edges. Read side: `CaseQueryService.authGraph({ entityType,
 edgeType, minEventCount })` and `authEdgeEvents(edgeId)`.
 
+The rebuild is now **called by the import path**: `CanonicalIngest.mergeBatch` counts the
+authentication facets it wrote and, when that count is non-zero, runs the rebuild inside
+the same import. Before that, `rebuildAuthenticationGraph` had no production caller and
+the **Logons** graph was empty for every case. Linux syslog/journald, macOS unified log
+and the cloud audit logs emit authentication facets too, so one graph holds Windows
+4624s and cloud/SSH logons together.
+
 ---
 
 ## IPC / preload surface
@@ -205,6 +212,9 @@ node --test tests/flair-phase4-canonical-schema.test.js     # 6
 node --test tests/flair-phase4-canonical-writer.test.js     # 6
 node --test tests/flair-phase4-query-service.test.js        # 10
 node --test tests/flair-phase4-analyst-workflow.test.js     # 8
+node --test tests/flair-phase4-canonical-ingest.test.js     # 12 (P4-001 import wiring)
+node --test tests/flair-phase4-accessibility.test.js        # 8  (P4-010 baseline)
+node --test tests/flair-platform-logs.test.js               # 19 (Linux/macOS/cloud)
 ```
 
 30 new tests. They cover, in order: schema shape and constraints; epoch-zero
@@ -239,11 +249,12 @@ the live renderer). No Phase 4 test depends on the host timezone.
    cross-tool "same detection, different tool" grouping is a renderer concern on top
    of `rule_key + rule_sha256`. The current view lists hits with their rule identity
    and does not collapse identical detections across tools.
-4. **Per-parser mapping depth** — `canonical-ingest.js` maps EVTX, MFT, USN and Plaso
-   fields onto canonical columns and typed facets; every other parser falls back to
-   `mapGenericRow`, which fills the canonical event but no typed facets. Those parsers
-   still produce correct legacy tabs; they just contribute less to facet and graph
-   views until they get a mapper.
+4. **Per-parser mapping depth** — `canonical-ingest.js` has dedicated mappers for EVTX,
+   MFT, USN, Plaso and the eight platform-log formats (`mapPlatformLogRow`, which emits
+   authentication facets). CSV, XLSX and triage output still fall back to
+   `mapGenericRow`, which fills the canonical event but no typed facets: those imports
+   are searchable and appear on the case timeline, but do not contribute to facet or
+   graph views until they get a mapper.
 5. **Fixed during this work** — `CaseService.openCase` queued an orchestrator drain
    that could fire after `closeCase()` had nulled the orchestrator (crash on rapid
    open→close); the drain now only runs for the orchestrator it was queued for.

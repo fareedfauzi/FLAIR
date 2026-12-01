@@ -14,6 +14,7 @@ const { parseEvtxFile } = require("./evtx");
 const { isMftFile, parseMftFile, extractResidentData } = require("./mft");
 const { isUsnJrnlFile, parseUsnJrnlFile } = require("./usn");
 const { detectAiHistoryImport, parseAiHistoryImport } = require("./ai-history-import");
+const { detectPlatformLog, parsePlatformLog } = require("./platform-logs");
 
 /**
  * Auto-detect file type and parse accordingly
@@ -81,11 +82,19 @@ async function parseFile(filePath, tabId, db, onProgress, sheetName, fileSize) {
     return parseAiHistoryImport(filePath, tabId, db, onProgress, aiHistory);
   }
 
+  // Linux syslog / journald, macOS unified log, and cloud audit exports (AWS, Azure,
+  // GCP, Okta, M365) are not tables. Identify them by content — they arrive as .json,
+  // .jsonl, .log, .txt or with no extension — and parse them into a flat timeline.
+  const platformLog = detectPlatformLog(filePath);
+  if (platformLog) return parsePlatformLog(filePath, tabId, db, onProgress, platformLog);
+
   if (ext === ".jsonl" || ext === ".json") {
     throw new Error(
       "This file looks like structured AI assistant data, not a delimited table. "
       + "Open the .claude, .codex, ChatGPT (com.openai.chat), or .gemini folder, "
-      + "or use Tools → AI Artifacts…",
+      + "or use Tools → AI Artifacts… Supported platform logs (Linux syslog/journald, "
+      + "macOS unified log, AWS CloudTrail, Azure/Entra sign-in, GCP audit, Okta, M365) "
+      + "are detected automatically.",
     );
   }
 
@@ -106,6 +115,8 @@ module.exports = {
   isUsnJrnlFile,
   validatePlasoFile,
   getXLSXSheets,
+  parsePlatformLog,
+  detectPlatformLog,
   parseFile,
   parseCSVLine,
   detectDelimiter,

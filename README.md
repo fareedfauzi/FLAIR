@@ -201,7 +201,23 @@ Under **Tools → Platforms → Windows**:
 | **RDP Bitmap Cache** | Rebuild cached remote-desktop tiles into viewable screens. |
 | **Ransomware Analysis** | Encryption-oriented view across file activity for a case. |
 
-Findings are grouped as **high confidence**, **corroborated** or **heuristic**, and each one carries the rule identity, version and the records that produced it. Linux, macOS and cloud analyzers are visible as placeholders — they are not implemented.
+Findings are grouped as **high confidence**, **corroborated** or **heuristic**, and each one carries the rule identity, version and the records that produced it.
+
+---
+
+## Linux, macOS and cloud logs
+
+Under **Tools → Platforms → Linux / macOS / Cloud**, each entry opens the normal file dialog; the format is detected from the file's contents, so `.json`, `.jsonl`, `.log`, `.txt` and extensionless exports all work.
+
+| Family | Formats |
+| --- | --- |
+| **Linux** | `/var/log/auth.log`, `/var/log/secure`, rsyslog text, `journalctl` text output, and `journalctl -o json` |
+| **macOS** | `log show --style json` unified-log exports |
+| **Cloud** | AWS CloudTrail, Azure/Entra ID sign-in, GCP Cloud Audit, Okta system log, Microsoft 365 unified audit |
+
+Rows become a normal timeline tab: sortable, filterable, exportable, and part of the case-wide **Case timeline**. SSH, sudo, su and cloud sign-in events are classified and produce authentication facets, so they appear in the **Logons** graph beside Windows 4624s. Derived values are labelled — syslog has no year, so the year comes from the file's modification time and every affected row says `year from file time`.
+
+Shell history, auditd records, FSEvents, quarantine, TCC databases and Azure *activity* logs are **not** parsed. See [docs/PLATFORM_LOG_PARSERS.md](docs/PLATFORM_LOG_PARSERS.md) for the exact column sets, derivation rules and limits.
 
 ---
 
@@ -375,7 +391,9 @@ Contributor-facing details: [`WINDOWS.md`](WINDOWS.md) (Windows build and valida
 | Architecture | [`docs/getting-started/architecture.md`](docs/getting-started/architecture.md), [`docs/FLAIR_ARCHITECTURE.md`](docs/FLAIR_ARCHITECTURE.md) |
 | Data model | [`docs/FLAIR_DATA_MODEL.md`](docs/FLAIR_DATA_MODEL.md) |
 | Stage 3 export contract | [`docs/PHASE5_INTERCHANGE.md`](docs/PHASE5_INTERCHANGE.md) |
-| Performance measurements | [`docs/PHASE5_PERFORMANCE.md`](docs/PHASE5_PERFORMANCE.md) |
+| Performance measurements | [`docs/PHASE5_PERFORMANCE.md`](docs/PHASE5_PERFORMANCE.md), [`docs/PHASE4_PERFORMANCE.md`](docs/PHASE4_PERFORMANCE.md) |
+| Platform log parsers | [`docs/PLATFORM_LOG_PARSERS.md`](docs/PLATFORM_LOG_PARSERS.md) |
+| Keyboard map | [`docs/KEYBOARD_MAP.md`](docs/KEYBOARD_MAP.md) |
 | Windows qualification | [`docs/PHASE5_WINDOWS_QUALIFICATION.md`](docs/PHASE5_WINDOWS_QUALIFICATION.md) |
 | Phase status | [`docs/PHASE1_IMPLEMENTATION_STATUS.md`](docs/PHASE1_IMPLEMENTATION_STATUS.md), [`docs/PHASE2_IMPLEMENTATION_STATUS.md`](docs/PHASE2_IMPLEMENTATION_STATUS.md), [`docs/PHASE3_IMPLEMENTATION_STATUS.md`](docs/PHASE3_IMPLEMENTATION_STATUS.md) |
 | Parser routing decisions | [`docs/PHASE3_PARSER_ROUTING.md`](docs/PHASE3_PARSER_ROUTING.md), [`docs/ADR-003-PARSER-ROUTING.md`](docs/ADR-003-PARSER-ROUTING.md) |

@@ -40,10 +40,15 @@ test("command palette searches real menu commands and planned tools stay compact
   assert.match(menu, /\.\.\.buildViewItems\(\)/);
   assert.match(menu, /\.\.\.buildActionsItems\(\)/);
   assert.match(menu, /flattenToolCommands\(buildToolsItems\(\)\)/);
-  assert.match(menu, /group: "Coming soon", badge: "3 platforms"/);
-  assert.doesNotMatch(menu, /group: "Linux"/);
-  assert.doesNotMatch(menu, /group: "macOS"/);
-  assert.doesNotMatch(menu, /group: "Cloud"/);
+  // Linux, macOS and cloud imports used to be placeholders; they are implemented now, so
+  // the palette contract is inverted: real enabled groups instead of a "Coming soon" stub.
+  assert.doesNotMatch(menu, /Coming soon/);
+  for (const group of ["Linux", "macOS", "Cloud"]) {
+    assert.match(menu, new RegExp(`group: "${group}"`));
+  }
+  const platforms = menu.slice(menu.indexOf('group: "Linux"'), menu.indexOf('{ section: "Export" }'));
+  assert.doesNotMatch(platforms, /comingSoon/);
+  assert.doesNotMatch(platforms, /disabled: true/);
 });
 
 test("quick help is generated from the controls rendered by search and histogram", () => {

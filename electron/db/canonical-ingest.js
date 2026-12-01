@@ -44,9 +44,17 @@ const PARSER_IDS = Object.freeze({
   xlsx: "flair.parser.xlsx",
   csv: "flair.parser.tabular",
   triage: "flair.parser.triage",
+  linuxSyslog: "flair.parser.linux-syslog",
+  linuxJournald: "flair.parser.linux-journald",
+  macosUnified: "flair.parser.macos-unifiedlog",
+  cloudTrail: "flair.parser.aws-cloudtrail",
+  azureSignin: "flair.parser.azure-signin",
+  gcpAudit: "flair.parser.gcp-audit",
+  okta: "flair.parser.okta",
+  m365Audit: "flair.parser.m365-audit",
 });
 
-const PARSER_VERSION = "2";
+const PARSER_VERSION = "3";
 
 class CanonicalIngestError extends Error {
   constructor(message, code = "E_CANONICAL_INGEST") {
@@ -425,6 +433,74 @@ function mapPlasoRow(row, { headerIndex }) {
   };
 }
 
+/**
+ * Linux / macOS / cloud log rows (parsers/platform-logs.js).
+ *
+ * These formats carry authentication wherever they appear — sshd, sudo, su, Entra
+ * sign-in, Okta session events, GCP IAM changes — so they emit authentication facets and
+ * therefore populate the P4-011 logon graph. Without this mapper the graph would only
+ * ever show Windows 4624s, which is exactly the blind spot a cross-platform case cannot
+ * afford.
+ */
+const PLATFORM_AUTH_ACTIONS = new Map([
+  ["ssh-accept", "logon"],
+  ["ssh-session-open", "logon"],
+  ["ssh-session-close", "logoff"],
+  ["ssh-failure", "logon-failed"],
+  ["ssh-auth-failure", "logon-failed"],
+  ["ssh-invalid-user", "logon-failed"],
+  ["sudo-command", "privilege-use"],
+  ["su", "privilege-use"],
+  ["session", "logon"],
+  ["signin-success", "logon"],
+  ["signin-failure", "logon-failed"],
+  ["user.session.start", "logon"],
+  ["user.session.end", "logoff"],
+]);
+
+function mapPlatformLogRow(row, { headerIndex }) {
+  const get = getter(row, headerIndex);
+  const eventType = text(get("Event Type", "eventType", "EventType", "Operation"));
+  const rawTime = get("Time", "timestamp", "published", "eventTime", "createdDateTime");
+  const timestampUtc = toIso(rawTime);
+  const message = text(get("Message", "Event Message", "Display Message", "eventMessage", "summary"));
+  const user = text(get("User", "userName", "Actor", "Principal", "UserId"));
+  const host = text(get("Host", "host", "Process", "Workload", "Computer"));
+  const sourceIp = text(get("Source IP", "ipAddress", "sourceIPAddress", "ClientIP", "Caller IP", "sourceIp"));
+  const outcome = text(get("Outcome", "Result", "Status"));
+  const authAction = PLATFORM_AUTH_ACTIONS.get(eventType.toLowerCase());
+  const isAuth = Boolean(authAction) || /signin|login|logon|auth/i.test(eventType);
+
+  return {
+    sourceRecordKey: text(get("rowid", "RowId", "Id", "Id ", "RecordId")) || null,
+    timestampUtc,
+    timestampOriginal: text(rawTime),
+    timestampStatus: timestampUtc ? (text(get("Time Note")) ? "derived" : "parsed") : "missing",
+    category: isAuth ? "authentication" : "log",
+    action: authAction || (eventType ? eventType.toLowerCase() : null),
+    outcome: outcome ? outcome.toLowerCase() : null,
+    sourceProvider: text(get("Program", "Identifier", "Event Name", "Application", "Method", "Operation", "Subsystem")),
+    sourceChannel: text(get("Unit", "Channel", "Workload", "Service")),
+    sourceEventCode: eventType || text(get("Priority", "Status Code", "Error Code")),
+    severity: text(get("Severity", "Priority")),
+    userName: user,
+    computerName: host,
+    message,
+    summary: message ? message.slice(0, 240) : (eventType || "platform log event"),
+    facetKind: isAuth ? "authentication" : null,
+    facet: isAuth ? {
+      logon_id: text(get("PID", "Thread")),
+      logon_type: eventType ? eventType.toLowerCase() : null,
+      source_account: user,
+      target_account: user,
+      source_host: text(get("Host", "Process", "Sender")),
+      target_host: text(get("Host", "Application", "Resource")),
+      source_ip: sourceIp,
+    } : null,
+    raw: slimRaw(row),
+  };
+}
+
 function mapGenericRow(row, { headerIndex, tsHeaders }) {
   const get = getter(row, headerIndex);
   let timestampUtc = null;
@@ -486,6 +562,14 @@ const MAPPERS = Object.freeze({
   [PARSER_IDS.csv]: mapGenericRow,
   [PARSER_IDS.xlsx]: mapGenericRow,
   [PARSER_IDS.triage]: mapGenericRow,
+  [PARSER_IDS.linuxSyslog]: mapPlatformLogRow,
+  [PARSER_IDS.linuxJournald]: mapPlatformLogRow,
+  [PARSER_IDS.macosUnified]: mapPlatformLogRow,
+  [PARSER_IDS.cloudTrail]: mapPlatformLogRow,
+  [PARSER_IDS.azureSignin]: mapPlatformLogRow,
+  [PARSER_IDS.gcpAudit]: mapPlatformLogRow,
+  [PARSER_IDS.okta]: mapPlatformLogRow,
+  [PARSER_IDS.m365Audit]: mapPlatformLogRow,
 });
 
 const EXTENSION_PARSERS = Object.freeze({
@@ -508,6 +592,14 @@ const EXTENSION_PARSERS = Object.freeze({
 const SOURCE_FORMAT_PARSERS = Object.freeze({
   "raw-evtx": PARSER_IDS.evtx,
   "raw-mft": PARSER_IDS.mft,
+  "linux-syslog": PARSER_IDS.linuxSyslog,
+  "linux-journald": PARSER_IDS.linuxJournald,
+  "macos-unifiedlog": PARSER_IDS.macosUnified,
+  "cloud-aws-cloudtrail": PARSER_IDS.cloudTrail,
+  "cloud-azure-signin": PARSER_IDS.azureSignin,
+  "cloud-gcp-audit": PARSER_IDS.gcpAudit,
+  "cloud-okta": PARSER_IDS.okta,
+  "cloud-m365-audit": PARSER_IDS.m365Audit,
   "raw-usnjrnl": PARSER_IDS.usn,
   plaso: PARSER_IDS.plaso,
   csv: PARSER_IDS.csv,
@@ -838,11 +930,28 @@ class CanonicalIngest {
         `SELECT COUNT(*) AS total FROM ${STAGING_TABLE} WHERE import_batch_id = ? AND facet_kind IS NOT NULL`, [importBatchId],
       );
       const facets = Number(scalar(rowsOf(facetRows)[0]?.total) ?? 0);
+      const authFacetRows = await connection.runAndReadAll(
+        `SELECT COUNT(*) AS total FROM ${STAGING_TABLE} WHERE import_batch_id = ? AND facet_kind = 'authentication'`,
+        [importBatchId],
+      );
+      const authFacets = Number(scalar(rowsOf(authFacetRows)[0]?.total) ?? 0);
 
       await connection.run("COMMIT");
       await this.discardStaging(importBatchId);
-      await this.finishBatch(importBatchId, { staged, inserted, observations: staged, facets });
-      return { staged, inserted, observations: staged, facets };
+      await this.finishBatch(importBatchId, { staged, inserted, observations: staged, facets, authFacets });
+
+      // The logon graph is materialised from facets, so it has to be rebuilt after any
+      // import that wrote authentication facets — otherwise the Logons view stays empty
+      // for every case, which is exactly what happened before this call existed. A
+      // rebuild failure is reported, not swallowed: a stale graph is worse than a loud one.
+      let authGraph = null;
+      if (authFacets > 0) {
+        const { CanonicalWriter } = require("./canonical-writer");
+        const writer = new CanonicalWriter({ connect: () => this.connection(), caseId: this.caseId, now: this.now });
+        authGraph = await writer.rebuildAuthenticationGraph({ parameters: { source: "import" } });
+        writer.close?.();
+      }
+      return { staged, inserted, observations: staged, facets, authFacets, authGraph };
     } catch (error) {
       try { await connection.run("ROLLBACK"); } catch {}
       this.failBatch(importBatchId, error, { staged });
@@ -850,12 +959,12 @@ class CanonicalIngest {
     }
   }
 
-  async finishBatch(importBatchId, { staged, inserted, observations, facets }) {
+  async finishBatch(importBatchId, { staged, inserted, observations, facets, authFacets = 0 }) {
     this.markBatch(importBatchId, "committed", {
       staged,
       committed: inserted,
       skipped: Math.max(0, staged - inserted),
-      details: { observations, facets },
+      details: { observations, facets, authFacets },
     });
   }
 

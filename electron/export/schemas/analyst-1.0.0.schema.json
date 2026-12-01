@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flair.local/stage3/analyst-1.0.0.schema.json",
+  "title": "FLAIR Stage 3 analyst record (note, finding, bookmark, tag, relationship)",
+  "type": "object",
+  "required": ["record_type", "schema_version", "case_id"],
+  "properties": {
+    "record_type": { "enum": ["note", "finding", "bookmark", "tag", "relationship"] },
+    "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$" },
+    "case_id": { "type": "string", "minLength": 1 },
+    "note_id": { "type": "string", "minLength": 1 },
+    "finding_id": { "type": "string", "minLength": 1 },
+    "bookmark_id": { "type": "string", "minLength": 1 },
+    "tag_id": { "type": "string", "minLength": 1 },
+    "link_id": { "type": "string", "minLength": 1 },
+    "title": { "type": "string" },
+    "body_markdown": { "type": ["string", "null"] },
+    "description": { "type": ["string", "null"] },
+    "severity": { "type": ["string", "null"] },
+    "status": { "type": ["string", "null"] },
+    "confidence": { "type": ["string", "null"] },
+    "assigned_to": { "type": ["string", "null"] },
+    "author": { "type": ["string", "null"] },
+    "revision": { "type": "integer", "minimum": 0 },
+    "created_at_utc": { "type": "string", "format": "date-time" },
+    "modified_at_utc": { "type": "string", "format": "date-time" },
+    "deleted_at_utc": { "type": ["string", "null"], "format": "date-time" },
+    "target_type": { "type": "string" },
+    "target_id": { "type": "string" },
+    "name": { "type": "string" },
+    "display_name": { "type": "string" },
+    "color": { "type": ["string", "null"] },
+    "assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["target_type", "target_id"],
+        "properties": {
+          "target_type": { "type": "string" },
+          "target_id": { "type": "string" },
+          "assigned_at_utc": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "subject_type": { "type": "string" },
+    "subject_id": { "type": "string" },
+    "object_type": { "type": "string" },
+    "object_id": { "type": "string" },
+    "relationship": { "type": "string" },
+    "rationale": { "type": ["string", "null"] }
+  },
+  "allOf": [
+    { "if": { "properties": { "record_type": { "const": "note" } } }, "then": { "required": ["note_id", "title", "created_at_utc", "modified_at_utc"] } },
+    { "if": { "properties": { "record_type": { "const": "finding" } } }, "then": { "required": ["finding_id", "title", "severity", "status", "created_at_utc", "modified_at_utc"] } },
+    { "if": { "properties": { "record_type": { "const": "bookmark" } } }, "then": { "required": ["bookmark_id", "target_type", "target_id", "created_at_utc"] } },
+    { "if": { "properties": { "record_type": { "const": "tag" } } }, "then": { "required": ["tag_id", "name", "display_name"] } },
+    { "if": { "properties": { "record_type": { "const": "relationship" } } }, "then": { "required": ["link_id", "subject_type", "subject_id", "object_type", "object_id", "relationship"] } }
+  ]
+}

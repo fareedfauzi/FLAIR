@@ -5,6 +5,11 @@ const https = require("https");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const {
+  ArchiveBudget,
+  ArchiveLimitError,
+  isInsideRoot,
+} = require("../../security/archive-limits");
 
 // Normalize a digest string (e.g. GitHub's release-asset "sha256:<hex>", or a bare
 // hex string) to a lowercase 64-char hex SHA-256, or null if it isn't one.
@@ -26,14 +31,18 @@ function sha256File(filePath) {
   });
 }
 
-function ensureSafeTarget(rootDir, entryName) {
-  const normalizedName = String(entryName || "").replace(/\\/g, "/");
-  if (!normalizedName || normalizedName.includes("\0")) return null;
-  if (path.isAbsolute(normalizedName)) throw new Error(`Archive entry uses absolute path: ${entryName}`);
-  const target = path.resolve(rootDir, normalizedName);
-  const root = path.resolve(rootDir);
-  if (target !== root && !target.startsWith(root + path.sep)) {
-    throw new Error(`Archive entry escapes destination: ${entryName}`);
+/**
+ * Resolve a validated archive entry name under `rootDir`.
+ *
+ * The name has already passed `analyzeArchiveEntryName` (drive letters, UNC, ADS,
+ * device names, `..`, trailing dots/spaces), so this only re-checks the resolved
+ * path as defence in depth — a symlinked destination directory is the remaining way
+ * a checked name could land outside the root.
+ */
+function resolveArchiveTarget(rootDir, entryName) {
+  const target = path.resolve(rootDir, entryName);
+  if (!isInsideRoot(rootDir, target, path)) {
+    throw new ArchiveLimitError(`Archive entry escapes destination: ${entryName}`, "E_ARCHIVE_PATH");
   }
   return target;
 }
@@ -184,11 +193,18 @@ function readZipEocd(buffer) {
   throw new Error("Invalid ZIP archive: end of central directory not found");
 }
 
-function extractZip(zipPath, destDir) {
+function extractZip(zipPath, destDir, options = {}) {
+  const budget = new ArchiveBudget(options.limits);
   const buffer = fs.readFileSync(zipPath);
   const eocd = readZipEocd(buffer);
   if (eocd.centralDirOffset === 0xffffffff || eocd.centralDirSize === 0xffffffff) {
     throw new Error("ZIP64 archives are not supported by the built-in extractor");
+  }
+  if (eocd.totalEntries > budget.limits.maxEntries) {
+    throw new ArchiveLimitError(
+      `Archive declares ${eocd.totalEntries} entries, over the ${budget.limits.maxEntries} limit`,
+      "E_ARCHIVE_ENTRY_COUNT",
+    );
   }
   fs.mkdirSync(destDir, { recursive: true });
 
@@ -206,28 +222,45 @@ function extractZip(zipPath, destDir) {
     offset += 46 + nameLen + extraLen + commentLen;
 
     if (!name || name.startsWith("__MACOSX/")) continue;
-    const target = ensureSafeTarget(destDir, name);
-    if (!target) continue;
-    if (name.endsWith("/")) {
+    const entry = budget.noteEntry(name);
+    if (entry.skipped) continue;
+    const target = resolveArchiveTarget(destDir, entry.name);
+    if (entry.isDirectory) {
       fs.mkdirSync(target, { recursive: true });
       continue;
     }
 
     if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error("Invalid ZIP archive: bad local file header");
+    const declared = buffer.readUInt32LE(localOffset + 22) || uncompressedSize;
+    budget.checkEntrySize(entry.name, uncompressedSize, compressedSize);
     const localNameLen = buffer.readUInt16LE(localOffset + 26);
     const localExtraLen = buffer.readUInt16LE(localOffset + 28);
     const dataOffset = localOffset + 30 + localNameLen + localExtraLen;
     const compressed = buffer.subarray(dataOffset, dataOffset + compressedSize);
     let data;
     if (method === 0) data = compressed;
-    else if (method === 8) data = zlib.inflateRawSync(compressed);
-    else throw new Error(`Unsupported ZIP compression method ${method} for ${name}`);
+    else if (method === 8) {
+      try {
+        // `maxOutputLength` is the only defence against a header that under-declares
+        // its uncompressed size; the declared-size check above cannot catch that.
+        data = zlib.inflateRawSync(compressed, { maxOutputLength: budget.inflateLimit(declared) });
+      } catch (err) {
+        if (err instanceof ArchiveLimitError) throw err;
+        throw new ArchiveLimitError(
+          `Archive entry ${entry.name} failed to inflate within its declared size (${err?.code || err?.message})`,
+          "E_ARCHIVE_ENTRY_SIZE",
+        );
+      }
+    } else throw new Error(`Unsupported ZIP compression method ${method} for ${entry.name}`);
     if (uncompressedSize !== 0xffffffff && data.length !== uncompressedSize) {
-      throw new Error(`ZIP extraction size mismatch for ${name}`);
+      throw new Error(`ZIP extraction size mismatch for ${entry.name}`);
     }
+    budget.acceptBytes(entry.name, data.length);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, data);
   }
+  budget.checkArchiveRatio(buffer.length);
+  return budget.snapshot();
 }
 
 function parseTarNumber(buffer, start, length) {
@@ -262,8 +295,20 @@ function parsePaxHeader(buffer) {
   return out;
 }
 
-function extractTarGzBuffer(tarGzBuffer, destDir) {
-  const buffer = zlib.gunzipSync(tarGzBuffer);
+function extractTarGzBuffer(tarGzBuffer, destDir, options = {}) {
+  const budget = new ArchiveBudget(options.limits);
+  // A gzip stream has no declared output size, so the decompressor itself must be
+  // bounded: without `maxOutputLength` a few hundred kilobytes of zeroes expands
+  // until the process dies (ERR_BUFFER_TOO_LARGE is the good outcome; OOM is not).
+  let buffer;
+  try {
+    buffer = zlib.gunzipSync(tarGzBuffer, { maxOutputLength: budget.limits.maxTotalBytes });
+  } catch (err) {
+    throw new ArchiveLimitError(
+      `Archive expands beyond the ${budget.limits.maxTotalBytes} byte extraction budget (${err?.code || err?.message})`,
+      "E_ARCHIVE_TOTAL_SIZE",
+    );
+  }
   fs.mkdirSync(destDir, { recursive: true });
   let offset = 0;
   let nextPax = null;
@@ -285,19 +330,35 @@ function extractTarGzBuffer(tarGzBuffer, destDir) {
     }
     if (nextPax?.path) fullName = nextPax.path;
     nextPax = null;
-    const target = ensureSafeTarget(destDir, fullName);
+    const entry = budget.noteEntry(fullName);
+    if (entry.skipped) {
+      offset = dataStart + Math.ceil(size / 512) * 512;
+      continue;
+    }
 
-    if (target) {
-      if (type === "5") {
-        fs.mkdirSync(target, { recursive: true });
-      } else if (type === "0" || type === "") {
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, buffer.subarray(dataStart, dataEnd));
-      }
+    if (type === "5") {
+      fs.mkdirSync(resolveArchiveTarget(destDir, entry.name), { recursive: true });
+    } else if (type === "2" || type === "1") {
+      // Symlinks and hardlinks: never materialize. A symlink written into the cache
+      // would make every later path check meaningless, and the extractors here have
+      // no use for link entries.
+      budget.skipped.push({
+        name: entry.name.slice(0, 200),
+        code: "E_ARCHIVE_LINK",
+        reason: `Archive entry is a ${type === "2" ? "symbolic" : "hard"} link and was not extracted`,
+      });
+    } else if (type === "0" || type === "") {
+      budget.checkEntrySize(entry.name, size, 0);
+      const target = resolveArchiveTarget(destDir, entry.name);
+      budget.acceptBytes(entry.name, size);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, buffer.subarray(dataStart, dataEnd));
     }
 
     offset = dataStart + Math.ceil(size / 512) * 512;
   }
+  budget.checkArchiveRatio(tarGzBuffer.length);
+  return budget.snapshot();
 }
 
 function runProcessCapture(command, args = [], opts = {}) {

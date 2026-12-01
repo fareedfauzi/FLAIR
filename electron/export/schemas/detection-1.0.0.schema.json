@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flair.local/stage3/detection-1.0.0.schema.json",
+  "title": "FLAIR Stage 3 detection record",
+  "type": "object",
+  "required": ["record_type", "schema_version", "detection_hit_id", "case_id", "rule", "tool_execution_id", "native_hit_key", "title", "source_locator", "evidence_links"],
+  "properties": {
+    "record_type": { "const": "detection" },
+    "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$" },
+    "detection_hit_id": { "type": "string", "format": "uuid" },
+    "case_id": { "type": "string", "minLength": 1 },
+    "asset_id": { "type": ["string", "null"] },
+    "evidence_id": { "type": ["string", "null"] },
+    "rule": {
+      "type": "object",
+      "required": ["rule_key", "rule_sha256", "title"],
+      "properties": {
+        "rule_key": { "type": "string", "minLength": 1 },
+        "rule_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "rule_id": { "type": ["string", "null"] },
+        "title": { "type": "string", "minLength": 1 },
+        "level": { "type": ["string", "null"] },
+        "namespace": { "type": ["string", "null"] },
+        "ruleset_name": { "type": ["string", "null"] },
+        "rule_version": { "type": ["string", "null"] }
+      }
+    },
+    "tool_execution_id": { "type": "string", "minLength": 1 },
+    "native_output_id": { "type": ["string", "null"] },
+    "native_hit_key": { "type": "string", "minLength": 1 },
+    "timestamp": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "utc": { "type": ["string", "null"], "format": "date-time" },
+        "original": { "type": ["string", "null"] },
+        "offset": { "type": ["string", "null"] },
+        "precision": { "type": ["string", "null"] },
+        "status": { "enum": ["parsed", "missing", "invalid", "ambiguous", "derived"] }
+      }
+    },
+    "severity": { "type": ["string", "null"] },
+    "title": { "type": "string", "minLength": 1 },
+    "source_locator": { "type": "string", "minLength": 1 },
+    "details": { "type": ["object", "array", "string", "number", "boolean", "null"] },
+    "evidence_links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["record_type", "record_id", "relationship"],
+        "properties": {
+          "record_type": { "enum": ["event", "artifact"] },
+          "record_id": { "type": "string", "minLength": 1 },
+          "relationship": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

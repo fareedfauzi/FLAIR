@@ -457,6 +457,197 @@ const METADATA_MIGRATIONS = Object.freeze([
       CREATE INDEX memory_recovered_run_type_idx ON memory_recovered_artifacts(memory_run_id, artifact_type, routing_state);
     `,
   },
+  {
+    // FLAIR-P4-001/P4-005/P4-006/P4-007/P4-008/P4-009: analyst workflow tables from
+    // docs/FLAIR_DATA_MODEL.md §4.4 and §6.3. Case truth lives here, not in a tab rowid.
+    version: 8,
+    name: "phase4-analyst-workflow",
+    sql: `
+      CREATE TABLE notes (
+        note_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        asset_id TEXT REFERENCES assets(asset_id),
+        title TEXT NOT NULL,
+        body_markdown TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        modified_at_utc TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        deleted_at_utc TEXT
+      );
+      CREATE INDEX notes_case_modified_idx ON notes(case_id, modified_at_utc DESC);
+      CREATE TABLE findings (
+        finding_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        title TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        severity TEXT NOT NULL CHECK(severity IN ('info','low','medium','high','critical')),
+        status TEXT NOT NULL CHECK(status IN ('open','triaged','in_progress','closed','false_positive')),
+        confidence TEXT NOT NULL CHECK(confidence IN ('low','medium','high')),
+        disposition TEXT,
+        created_by TEXT NOT NULL,
+        assigned_to TEXT,
+        created_at_utc TEXT NOT NULL,
+        modified_at_utc TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        deleted_at_utc TEXT
+      );
+      CREATE INDEX findings_case_severity_idx ON findings(case_id, severity, status, modified_at_utc DESC);
+      CREATE INDEX findings_assignee_idx ON findings(case_id, assigned_to);
+      CREATE TABLE analyst_revisions (
+        revision_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        subject_type TEXT NOT NULL,
+        subject_id TEXT NOT NULL,
+        revision_number INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        change_summary TEXT,
+        created_by TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(subject_type, subject_id, revision_number)
+      );
+      CREATE INDEX analyst_revisions_subject_idx ON analyst_revisions(subject_type, subject_id, revision_number DESC);
+      CREATE TABLE record_links (
+        link_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        subject_type TEXT NOT NULL,
+        subject_id TEXT NOT NULL,
+        object_type TEXT NOT NULL,
+        object_id TEXT NOT NULL,
+        relationship TEXT NOT NULL,
+        rationale TEXT,
+        created_by TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(case_id, subject_type, subject_id, object_type, object_id, relationship)
+      );
+      CREATE INDEX record_links_subject_idx ON record_links(case_id, subject_type, subject_id);
+      CREATE INDEX record_links_object_idx ON record_links(case_id, object_type, object_id);
+      CREATE TABLE bookmarks (
+        bookmark_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        record_id TEXT NOT NULL,
+        label TEXT,
+        created_by TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(case_id, record_id)
+      );
+      CREATE INDEX bookmarks_case_idx ON bookmarks(case_id, created_at_utc DESC);
+      CREATE TABLE tags (
+        tag_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        normalized_name TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        color TEXT,
+        created_by TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(case_id, normalized_name)
+      );
+      CREATE TABLE tag_assignments (
+        tag_id TEXT NOT NULL REFERENCES tags(tag_id),
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL,
+        PRIMARY KEY(tag_id, target_type, target_id)
+      );
+      CREATE INDEX tag_assignments_target_idx ON tag_assignments(target_type, target_id);
+      CREATE TABLE analysis_result_sets (
+        result_set_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        analyzer_id TEXT NOT NULL,
+        analyzer_version TEXT NOT NULL,
+        algorithm_version TEXT NOT NULL,
+        parameters_json TEXT NOT NULL,
+        parameters_sha256 TEXT NOT NULL,
+        evidence_ids_json TEXT NOT NULL DEFAULT '[]',
+        job_id TEXT REFERENCES processing_jobs(job_id),
+        record_count INTEGER NOT NULL DEFAULT 0,
+        summary_json TEXT NOT NULL DEFAULT '{}',
+        created_at_utc TEXT NOT NULL,
+        UNIQUE(case_id, analyzer_id, algorithm_version, parameters_sha256)
+      );
+      CREATE INDEX analysis_result_sets_case_idx ON analysis_result_sets(case_id, analyzer_id, created_at_utc DESC);
+      CREATE TABLE analysis_result_records (
+        result_record_id TEXT PRIMARY KEY,
+        result_set_id TEXT NOT NULL REFERENCES analysis_result_sets(result_set_id) ON DELETE CASCADE,
+        record_type TEXT NOT NULL,
+        record_key TEXT NOT NULL,
+        severity TEXT,
+        title TEXT,
+        score REAL,
+        source_locator TEXT,
+        payload_json TEXT NOT NULL,
+        UNIQUE(result_set_id, record_type, record_key)
+      );
+      CREATE INDEX analysis_result_records_set_sev_idx ON analysis_result_records(result_set_id, severity, score DESC);
+      CREATE TABLE correlations (
+        correlation_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id),
+        type TEXT NOT NULL,
+        algorithm_id TEXT NOT NULL,
+        algorithm_version TEXT NOT NULL,
+        parameters_json TEXT NOT NULL,
+        score REAL,
+        created_by TEXT NOT NULL,
+        created_at_utc TEXT NOT NULL
+      );
+      CREATE INDEX correlations_case_type_idx ON correlations(case_id, type, created_at_utc DESC);
+      CREATE TABLE correlation_members (
+        correlation_id TEXT NOT NULL REFERENCES correlations(correlation_id) ON DELETE CASCADE,
+        member_type TEXT NOT NULL,
+        member_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        PRIMARY KEY(correlation_id, member_type, member_id, role)
+      );
+      CREATE INDEX correlation_members_member_idx ON correlation_members(member_type, member_id);
+    `,
+  },
+  {
+    // FLAIR-P5-001/P5-004: export ledger plus a monotonic case revision.
+    // The revision is what the Stage 3 manifest records for its snapshot, and the
+    // CHECK constraint makes a "completed" export without a manifest unrepresentable.
+    version: 9,
+    name: "phase5-export-ledger",
+    sql: `
+      ALTER TABLE cases ADD COLUMN case_revision INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE export_snapshots (
+        export_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'cancelled')),
+        case_revision INTEGER NOT NULL DEFAULT 0,
+        analytics_revision INTEGER NOT NULL DEFAULT 0,
+        contract TEXT NOT NULL,
+        schema_version TEXT NOT NULL,
+        destination_path TEXT,
+        manifest_sha256 TEXT,
+        root_hash TEXT,
+        options_json TEXT,
+        error_json TEXT,
+        started_at_utc TEXT NOT NULL,
+        completed_at_utc TEXT,
+        CHECK (status <> 'completed' OR (manifest_sha256 IS NOT NULL AND root_hash IS NOT NULL AND destination_path IS NOT NULL))
+      );
+
+      CREATE INDEX export_snapshots_case_idx ON export_snapshots(case_id, started_at_utc DESC);
+
+      CREATE TRIGGER cases_revision_on_audit AFTER INSERT ON audit_events
+      BEGIN
+        UPDATE cases SET case_revision = case_revision + 1 WHERE case_id = NEW.case_id;
+      END;
+
+      CREATE TRIGGER cases_revision_on_analyst_revision AFTER INSERT ON analyst_revisions
+      BEGIN
+        UPDATE cases SET case_revision = case_revision + 1 WHERE case_id = NEW.case_id;
+      END;
+
+      CREATE TRIGGER cases_revision_on_export AFTER INSERT ON export_snapshots
+      BEGIN
+        UPDATE cases SET case_revision = case_revision + 1 WHERE case_id = NEW.case_id;
+      END;
+    `,
+  },
+
 ]);
 
 function migrateMetadata(dbPath, { migrations = METADATA_MIGRATIONS, open = openSqlite } = {}) {

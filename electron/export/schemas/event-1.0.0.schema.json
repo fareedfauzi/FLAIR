@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flair.local/stage3/event-1.0.0.schema.json",
+  "title": "FLAIR Stage 3 event record",
+  "type": "object",
+  "required": ["record_type", "schema_version", "record_id", "case_id", "evidence_id", "timestamp", "category", "provenance"],
+  "properties": {
+    "record_type": { "const": "event" },
+    "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$" },
+    "record_id": { "type": "string", "format": "uuid" },
+    "case_id": { "type": "string", "minLength": 1 },
+    "asset_id": { "type": ["string", "null"] },
+    "evidence_id": { "type": "string", "minLength": 1 },
+    "collection_id": { "type": ["string", "null"] },
+    "timestamp": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "utc": { "type": ["string", "null"], "format": "date-time" },
+        "original": { "type": ["string", "null"] },
+        "offset": { "type": ["string", "null"] },
+        "precision": { "type": ["string", "null"] },
+        "status": { "enum": ["parsed", "missing", "invalid", "ambiguous", "derived"] }
+      }
+    },
+    "category": { "type": "string", "minLength": 1 },
+    "action": { "type": ["string", "null"] },
+    "outcome": { "type": ["string", "null"] },
+    "source": {
+      "type": "object",
+      "properties": {
+        "provider": { "type": ["string", "null"] },
+        "channel": { "type": ["string", "null"] },
+        "event_code": { "type": ["string", "null"] }
+      }
+    },
+    "severity": { "type": ["string", "null"] },
+    "user": { "type": ["string", "null"] },
+    "host": { "type": ["string", "null"] },
+    "summary": { "type": ["string", "null"] },
+    "message": { "type": ["string", "null"] },
+    "facets": {
+      "type": "object",
+      "properties": {
+        "process": { "type": ["object", "null"] },
+        "file": { "type": ["object", "null"] },
+        "network": { "type": ["object", "null"] },
+        "registry": { "type": ["object", "null"] },
+        "authentication": { "type": ["object", "null"] }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["source_locator", "source_record_key", "parser", "import_batch_id"],
+      "properties": {
+        "source_locator": { "type": "string", "minLength": 1 },
+        "source_record_key": { "type": "string", "minLength": 1 },
+        "parser": {
+          "type": "object",
+          "required": ["id", "version"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "version": { "type": "string", "minLength": 1 }
+          }
+        },
+        "import_batch_id": { "type": "string", "minLength": 1 },
+        "job_id": { "type": ["string", "null"] },
+        "tool_execution_id": { "type": ["string", "null"] },
+        "native_output_id": { "type": ["string", "null"] }
+      }
+    },
+    "raw_record": { "type": ["object", "array", "null"] }
+  }
+}

@@ -111,10 +111,32 @@ try {
 }
 
 // ── Safe IPC helpers ─────────────────────────────────────────────
+// Every handler registered through safeHandle first proves the call came from the top
+// frame of the app window and from a trusted FLAIR origin (see security/ipc-sender-guard).
+// FLAIR_IPC_GUARD=0 is the documented escape hatch for diagnosing a false rejection; the
+// verdict is logged either way.
+const { createIpcSenderGuard } = require("./security/ipc-sender-guard");
+const ipcSenderGuard = createIpcSenderGuard({
+  allowedUrlPrefixes: () => {
+    const prefixes = [];
+    if (!app.isPackaged && process.env.TLE_DEV_SERVER === "1") prefixes.push("http://localhost:5173");
+    prefixes.push(require("url").pathToFileURL(path.join(__dirname, "..", "dist") + path.sep).href);
+    return prefixes;
+  },
+  mainWebContentsId: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.id : null),
+  onReject: (verdict) => dbg("SECURITY", "IPC sender rejected", { code: verdict.code, reason: verdict.reason }),
+});
+
 function safeHandle(channel, handler) {
   ipcMain.handle(channel, async (event, ...args) => {
     dbg("IPC", `→ ${channel}`, args?.length > 0 ? { argKeys: typeof args[0] === "object" && args[0] ? Object.keys(args[0]) : undefined } : undefined);
     try {
+      const verdict = ipcSenderGuard.check(event);
+      if (!verdict.ok) {
+        // Deliberately indistinguishable from a handler error to the renderer: a
+        // rejected caller learns nothing about the policy that refused it.
+        throw new Error("IPC request rejected");
+      }
       const result = await handler(event, ...args);
       dbg("IPC", `← ${channel} OK`);
       return result;

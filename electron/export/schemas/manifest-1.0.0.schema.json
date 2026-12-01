@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flair.local/stage3/manifest-1.0.0.schema.json",
+  "title": "FLAIR Stage 3 manifest",
+  "type": "object",
+  "required": ["contract", "schema_version", "export_id", "case_id", "created_at_utc", "generator", "snapshot", "options", "completeness", "files", "root_hash"],
+  "properties": {
+    "contract": { "const": "flair.stage3" },
+    "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$" },
+    "export_id": { "type": "string", "minLength": 1 },
+    "case_id": { "type": "string", "minLength": 1 },
+    "created_at_utc": { "type": "string", "format": "date-time" },
+    "created_by": { "type": ["string", "null"] },
+    "generator": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "build_sha256": { "type": ["string", "null"] }
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["case_revision", "started_at_utc", "consistent"],
+      "properties": {
+        "case_revision": { "type": "integer", "minimum": 0 },
+        "analytics_revision": { "type": "integer", "minimum": 0 },
+        "started_at_utc": { "type": "string", "format": "date-time" },
+        "completed_at_utc": { "type": ["string", "null"], "format": "date-time" },
+        "consistent": { "type": "boolean" },
+        "isolation": { "type": ["string", "null"] }
+      }
+    },
+    "options": {
+      "type": "object",
+      "required": ["include_native_outputs", "include_raw_records"],
+      "properties": {
+        "include_native_outputs": { "type": "boolean" },
+        "include_raw_records": { "type": "boolean" },
+        "redaction_profile": { "type": ["object", "null"] },
+        "compression": { "const": "none" },
+        "projections": { "type": "array", "items": { "type": "string" } },
+        "part_max_records": { "type": "integer", "minimum": 1 },
+        "part_max_bytes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "completeness": {
+      "type": "object",
+      "required": ["status", "expected_record_counts", "exported_record_counts"],
+      "properties": {
+        "status": { "enum": ["complete", "complete-with-gaps", "incomplete"] },
+        "expected_record_counts": { "type": "object" },
+        "exported_record_counts": { "type": "object" },
+        "failed_job_ids": { "type": "array", "items": { "type": "string" } },
+        "skipped_job_ids": { "type": "array", "items": { "type": "string" } },
+        "missing_evidence_ids": { "type": "array", "items": { "type": "string" } },
+        "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "media_type", "bytes", "sha256"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "media_type": { "type": "string", "minLength": 1 },
+          "schema": { "type": ["string", "null"] },
+          "records": { "type": ["integer", "null"], "minimum": 0 },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "first_id": { "type": ["string", "null"] },
+          "last_id": { "type": ["string", "null"] },
+          "timestamp_min": { "type": ["string", "null"] },
+          "timestamp_max": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "native_outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["native_output_id", "included", "sha256"],
+        "properties": {
+          "native_output_id": { "type": "string", "minLength": 1 },
+          "job_id": { "type": ["string", "null"] },
+          "relative_path": { "type": ["string", "null"] },
+          "export_path": { "type": ["string", "null"] },
+          "media_type": { "type": ["string", "null"] },
+          "bytes": { "type": ["integer", "null"] },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "included": { "type": "boolean" },
+          "reason": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "interoperability": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["projection", "version", "target", "records", "network_transfer"],
+        "properties": {
+          "projection": { "type": "string" },
+          "version": { "type": "string" },
+          "target": { "type": "string" },
+          "records": { "type": "integer", "minimum": 0 },
+          "lossy": { "type": "array", "items": { "type": "string" } },
+          "network_transfer": { "const": false },
+          "path": { "type": ["string", "null"] },
+          "enabled": { "type": "boolean" }
+        }
+      }
+    },
+    "root_hash": {
+      "type": "object",
+      "required": ["algorithm", "value"],
+      "properties": {
+        "algorithm": { "const": "sha256-merkle-v1" },
+        "value": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

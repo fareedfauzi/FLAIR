@@ -75,7 +75,7 @@ async function fixture(t) {
 
 test("schema v7 retains typed memory tables and adds investigation records", async (t) => {
   const value = await fixture(t);
-  assert.equal(value.db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get().version, 7);
+  assert.equal(value.db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get().version, 9);
   for (const table of ["memory_images", "memory_analysis_runs", "memory_source_files", "memory_processes", "memory_modules", "memory_handles", "memory_network", "memory_regions", "memory_findings", "memory_recovered_artifacts", "tool_profile_imports"]) {
     assert.ok(value.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(table));
   }

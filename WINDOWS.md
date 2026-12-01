@@ -9,6 +9,9 @@ Version 1.0.14 adds the color schemes and search fixes of Yamato Security's
 Extract the complete distribution folder and double-click `IRFlow Timeline.exe`.
 Keep `resources`, `locales`, the DLLs, and the other files beside the executable.
 No Node.js, Python installation, administrator rights, or installer is required.
+The bundled native modules need Windows 10 1809 or later and the Microsoft Visual
+C++ 2015-2022 Redistributable, which current Windows builds already carry; if startup
+reports a missing `VCRUNTIME140.dll`, install that redistributable.
 Use the x64 build on Intel/AMD Windows and the arm64 build on Windows on ARM.
 This is an unsigned development build.
 

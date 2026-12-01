@@ -24,6 +24,8 @@ const registerProcessingHandlers = require("./processing-handlers");
 const registerScannerImportHandlers = require("./scanner-import-handlers");
 const registerJunteiPackageHandlers = require("./juntei-package-handlers");
 const registerPhase3IntegrationHandlers = require("./phase3-integration-handlers");
+const registerPhase4Handlers = require("./phase4-handlers");
+const registerPhase5Handlers = require("./phase5-handlers");
 
 function registerAll(safeHandle, safeSend, context) {
   registerQueryHandlers(safeHandle, safeSend, context);
@@ -42,6 +44,8 @@ function registerAll(safeHandle, safeSend, context) {
   registerScannerImportHandlers(safeHandle, safeSend, context);
   registerJunteiPackageHandlers(safeHandle, safeSend, context);
   registerPhase3IntegrationHandlers(safeHandle, safeSend, context);
+  registerPhase4Handlers(safeHandle, safeSend, context);
+  registerPhase5Handlers(safeHandle, safeSend, context);
 }
 
 module.exports = { registerAll };

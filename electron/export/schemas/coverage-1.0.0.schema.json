@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flair.local/stage3/coverage-1.0.0.schema.json",
+  "title": "FLAIR Stage 3 coverage record",
+  "type": "object",
+  "required": ["record_type", "schema_version", "coverage_id", "case_id", "artifact_type", "adapter", "status"],
+  "properties": {
+    "record_type": { "const": "coverage" },
+    "schema_version": { "type": "string", "pattern": "^1\\.[0-9]+\\.[0-9]+$" },
+    "coverage_id": { "type": "string", "minLength": 1 },
+    "case_id": { "type": "string", "minLength": 1 },
+    "evidence_id": { "type": ["string", "null"] },
+    "artifact_type": { "type": "string", "minLength": 1 },
+    "adapter": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["processed", "partial", "failed", "unsupported", "not-selected", "missing"] },
+    "input": {
+      "type": "object",
+      "properties": {
+        "count": { "type": ["integer", "null"] },
+        "bytes": { "type": ["integer", "null"] }
+      }
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "count": { "type": ["integer", "null"] }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "failure_code": { "type": ["string", "null"] },
+    "job_id": { "type": ["string", "null"] },
+    "range": {
+      "type": ["object", "null"],
+      "properties": {
+        "start_utc": { "type": ["string", "null"], "format": "date-time" },
+        "end_utc": { "type": ["string", "null"], "format": "date-time" }
+      }
+    }
+  }
+}

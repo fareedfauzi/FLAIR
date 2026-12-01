@@ -54,6 +54,61 @@ contextBridge.exposeInMainWorld("tle", {
   importPhase3ToolResults: (payload) => ipcRenderer.invoke("phase3-tool-import", payload),
   listMemoryInvestigation: (options) => ipcRenderer.invoke("memory-investigation-list", options || {}),
   analyzeMemoryRun: (memoryRunId) => ipcRenderer.invoke("memory-investigation-analyze", { memoryRunId }),
+
+  // ---------------------------------------------------------------- Phase 4 (canonical case plane)
+  // No SQL crosses this boundary: the renderer sends a whitelisted query spec and
+  // opaque page cursors. Analyst writes carry stable record/entity ids, never tab rowids.
+  queryEvents: (spec) => ipcRenderer.invoke("phase4-query-page", spec || {}),
+  queryEventFacets: (spec, options) => ipcRenderer.invoke("phase4-query-facets", { spec: spec || {}, options: options || {} }),
+  pivotRecord: (recordId) => ipcRenderer.invoke("phase4-query-pivot", { recordId }),
+  queryDetections: (options) => ipcRenderer.invoke("phase4-query-detections", options || {}),
+  cancelEventQuery: (queryId) => ipcRenderer.invoke("phase4-query-cancel", { queryId }),
+  queryAuthenticationGraph: (options) => ipcRenderer.invoke("phase4-query-auth-graph", options || {}),
+  queryAuthenticationEdgeEvents: (authEdgeId, options) => ipcRenderer.invoke("phase4-query-auth-edge-events", { authEdgeId, ...(options || {}) }),
+
+  // Phase 5 — Stage 3 export, integrity and interoperability (P5-001…P5-015)
+  exportCase: (options) => ipcRenderer.invoke("phase5-export-run", options || {}),
+  cancelExport: (exportId) => ipcRenderer.invoke("phase5-export-cancel", { exportId }),
+  exportStatus: () => ipcRenderer.invoke("phase5-export-status"),
+  listExports: (options) => ipcRenderer.invoke("phase5-export-list", options || {}),
+  validateExport: (directory) => ipcRenderer.invoke("phase5-export-validate", { directory }),
+  listRedactionProfiles: () => ipcRenderer.invoke("phase5-export-redaction-profiles"),
+
+  listNotes: (options) => ipcRenderer.invoke("phase4-note-list", options || {}),
+  getNote: (noteId) => ipcRenderer.invoke("phase4-note-get", { noteId }),
+  createNote: (payload) => ipcRenderer.invoke("phase4-note-create", payload || {}),
+  updateNote: (noteId, patch, changeSummary) => ipcRenderer.invoke("phase4-note-update", { noteId, patch: patch || {}, changeSummary }),
+  deleteNote: (noteId, reason) => ipcRenderer.invoke("phase4-note-delete", { noteId, reason }),
+  listNoteRevisions: (noteId) => ipcRenderer.invoke("phase4-note-revisions", { noteId }),
+
+  listFindings: (options) => ipcRenderer.invoke("phase4-finding-list", options || {}),
+  getFinding: (findingId) => ipcRenderer.invoke("phase4-finding-get", { findingId }),
+  createFinding: (payload) => ipcRenderer.invoke("phase4-finding-create", payload || {}),
+  updateFinding: (findingId, patch, changeSummary) => ipcRenderer.invoke("phase4-finding-update", { findingId, patch: patch || {}, changeSummary }),
+  deleteFinding: (findingId, reason) => ipcRenderer.invoke("phase4-finding-delete", { findingId, reason }),
+  listFindingRevisions: (findingId) => ipcRenderer.invoke("phase4-finding-revisions", { findingId }),
+
+  addRecordLink: (payload) => ipcRenderer.invoke("phase4-link-add", payload || {}),
+  listRecordLinks: (options) => ipcRenderer.invoke("phase4-link-list", options || {}),
+
+  listBookmarks: (options) => ipcRenderer.invoke("phase4-bookmark-list", options || {}),
+  addBookmark: (payload) => ipcRenderer.invoke("phase4-bookmark-add", payload || {}),
+  removeBookmark: (recordId) => ipcRenderer.invoke("phase4-bookmark-remove", { recordId }),
+
+  listTags: () => ipcRenderer.invoke("phase4-tag-list", {}),
+  assignTag: (payload) => ipcRenderer.invoke("phase4-tag-assign", payload || {}),
+  unassignTag: (payload) => ipcRenderer.invoke("phase4-tag-unassign", payload || {}),
+  listTagAssignments: (options) => ipcRenderer.invoke("phase4-tag-assignments", options || {}),
+
+  createCorrelation: (payload) => ipcRenderer.invoke("phase4-correlation-create", payload || {}),
+  listCorrelations: (options) => ipcRenderer.invoke("phase4-correlation-list", options || {}),
+  getCorrelation: (correlationId) => ipcRenderer.invoke("phase4-correlation-get", { correlationId }),
+
+  persistAnalysisResult: (payload) => ipcRenderer.invoke("phase4-result-set-persist", payload || {}),
+  listAnalysisResultSets: (options) => ipcRenderer.invoke("phase4-result-set-list", options || {}),
+  getAnalysisResultSet: (resultSetId, options) => ipcRenderer.invoke("phase4-result-set-get", { resultSetId, ...(options || {}) }),
+
+  listInvestigationActivity: (options) => ipcRenderer.invoke("phase4-activity-list", options || {}),
   // File operations
   openFileDialog: () => ipcRenderer.invoke("open-file-dialog"),
   openAiSource: (filePath, lineNumber) => ipcRenderer.invoke("open-ai-source", { filePath, lineNumber }),

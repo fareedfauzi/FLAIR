@@ -13,6 +13,12 @@ const { ScannerResultImporter, inspectScannerSource } = require("../imports/scan
 const { discoverJunteiPackage, preserveJunteiPackage } = require("../imports/juntei-package-importer");
 const { inspectToolProfileSource, listToolProfiles, recordToolProfileImport } = require("../imports/tool-profile-importer");
 const { analyzeMemoryRun, listMemoryInvestigation } = require("../memory/memory-analytics");
+const { CaseQueryService } = require("../db/case-query-service");
+const { CanonicalWriter } = require("../db/canonical-writer");
+const { AnalystService } = require("./analyst-service");
+const { migrateAnalytics } = require("../storage/analytics-migrations");
+const { Stage3Exporter } = require("../export/stage3-exporter");
+const { ExportError } = require("../export/contract");
 
 class CaseService {
   constructor({ userDataPath, onProcessingChange = () => {} }) {
@@ -21,6 +27,14 @@ class CaseService {
     this.db = null;
     this.orchestrator = null;
     this.onProcessingChange = onProcessingChange;
+    this.analyticsInstance = null;
+    this.analyticsConnection = null;
+    this.queryService = null;
+    this.queryServiceReady = null;
+    this.canonicalWriter = null;
+    this.activeExport = null;
+    // Resolved once so every export in this session reports the same generator.
+    try { this.appVersion = require("../../package.json").version; } catch { this.appVersion = "0.0.0"; }
   }
 
   listCases() { return this.catalog.listCases(); }
@@ -41,7 +55,12 @@ class CaseService {
         db: this.db, caseId: active.manifest.case_id, workspacePath: active.workspacePath,
         onChange: this.onProcessingChange,
       });
-      queueMicrotask(() => this.orchestrator.drain());
+      // Only drain the orchestrator that is still the active one: opening then
+      // immediately closing a case used to fire this against a nulled orchestrator.
+      const orchestrator = this.orchestrator;
+      queueMicrotask(() => {
+        if (this.orchestrator === orchestrator) orchestrator.drain();
+      });
     }
     this.catalog.upsertCase({
       caseId: active.manifest.case_id,
@@ -56,10 +75,164 @@ class CaseService {
   closeCase() {
     try { this.orchestrator?.close(); } catch {}
     this.orchestrator = null;
+    try { this.canonicalWriter?.close(); } catch {}
+    this.canonicalWriter = null;
+    try { this.queryService?.close(); } catch {}
+    this.queryService = null;
+    this.queryServiceReady = null;
+    try { this.analyticsConnection?.closeSync?.(); } catch {}
+    this.analyticsConnection = null;
+    try { this.analyticsInstance?.closeSync?.(); } catch {}
+    this.analyticsInstance = null;
     try { this.db?.close(); } catch {}
     try { this.active?.lock?.release(); } catch {}
     this.db = null;
     this.active = null;
+  }
+
+  // ---------------------------------------------- Phase 4 canonical plane (P4-001/P4-002)
+
+  /**
+   * Lazily opens the case's canonical analytics database and applies the analytics
+   * migrations. The canonical plane is separate from the legacy per-tab `data`
+   * tables, so opening it never rewrites an existing case.
+   */
+  async getQueryService() {
+    if (!this.active) throw new Error("No case is open");
+    if (this.queryService) return this.queryService;
+    if (!this.queryServiceReady) {
+      this.queryServiceReady = (async () => {
+        const duck = require("@duckdb/node-api");
+        const options = {
+          autoinstall_known_extensions: "false",
+          autoload_known_extensions: "false",
+          default_null_order: "nulls_last_on_asc_last_on_desc",
+        };
+        this.analyticsInstance = await duck.DuckDBInstance.create(this.active.analyticsPath, options);
+        this.analyticsConnection = await this.analyticsInstance.connect();
+        await migrateAnalytics(this.analyticsConnection);
+        this.queryService = new CaseQueryService({
+          connect: () => this.analyticsConnection,
+          caseId: this.active.manifest.case_id,
+        });
+        return this.queryService;
+      })().catch((error) => {
+        this.queryServiceReady = null;
+        throw error;
+      });
+    }
+    return this.queryServiceReady;
+  }
+
+  async queryEvents(spec = {}) {
+    const service = await this.getQueryService();
+    return service.page(spec);
+  }
+
+  async queryFacets(spec = {}, options = {}) {
+    const service = await this.getQueryService();
+    return service.facets(spec, options);
+  }
+
+  async pivotRecord(recordId) {
+    const service = await this.getQueryService();
+    return service.pivot(recordId);
+  }
+
+  /** Write path for importers/normalizers; requires a read-write case lock. */
+  async getCanonicalWriter() {
+    this.requireWritable();
+    const service = await this.getQueryService();
+    const connection = await service.connection();
+    this.canonicalWriter = new CanonicalWriter({ connect: () => connection, caseId: this.active.manifest.case_id });
+    return this.canonicalWriter;
+  }
+
+  async queryAuthGraph(options = {}) {
+    const service = await this.getQueryService();
+    return service.authGraph(options);
+  }
+
+  async queryAuthEdgeEvents(authEdgeId, options = {}) {
+    const service = await this.getQueryService();
+    return service.authEdgeEvents(authEdgeId, options);
+  }
+
+  async queryDetections(options = {}) {
+    const service = await this.getQueryService();
+    return service.detections(options);
+  }
+
+  async cancelQuery(queryId) {
+    if (!this.queryService) return { queryId, cancelled: false };
+    return this.queryService.cancel(queryId);
+  }
+
+  /**
+   * P4-005/006/007/008/009 entry point. Writes go through requireWritable() so a
+   * read-only lock (evidence mounted from a second workstation, verified case)
+   * cannot gain analyst notes.
+   */
+  getAnalystService({ write = false } = {}) {
+    if (!this.active || !this.db) throw new Error("No case is open");
+    if (write) this.requireWritable();
+    return new AnalystService({ db: this.db, caseId: this.active.manifest.case_id });
+  }
+
+  // ------------------------------------------------ Phase 5 export (P5-001…P5-008)
+
+  /**
+   * Produce a Stage 3 export of the open case.
+   *
+   * Read-only cases may be exported (that is the verified-case workflow), but only
+   * one export may run per open case: two runs would compete for snapshot
+   * isolation and for the same ledger rows.
+   */
+  async exportCase(options = {}) {
+    if (!this.active || !this.db) throw new Error("No case is open");
+    if (this.activeExport) throw new ExportError("An export is already running for this case", "E_EXPORT_IN_PROGRESS");
+    const service = await this.getQueryService();
+    const connection = await service.connection();
+    const exporter = new Stage3Exporter({
+      metadataDb: this.db,
+      analyticsConnection: connection,
+      caseId: this.active.manifest.case_id,
+      workspacePath: this.active.workspacePath,
+      generator: { name: "FLAIR", version: this.appVersion },
+    });
+    this.activeExport = exporter;
+    try {
+      return await exporter.run(options);
+    } finally {
+      this.activeExport = null;
+    }
+  }
+
+  cancelExport(exportId) {
+    if (!this.activeExport) return { exportId, cancelled: false };
+    if (exportId && this.activeExport.exportId && exportId !== this.activeExport.exportId) {
+      return { exportId, cancelled: false };
+    }
+    this.activeExport.cancel();
+    return { exportId: this.activeExport.exportId, cancelled: true };
+  }
+
+  exportStatus() {
+    if (!this.activeExport) return { running: false, exportId: null };
+    return { running: true, exportId: this.activeExport.exportId };
+  }
+
+  /** The export ledger, newest first. */
+  listExports({ limit = 20 } = {}) {
+    if (!this.db) return [];
+    const rows = this.db.prepare(
+      "SELECT export_id, case_id, status, case_revision, analytics_revision, contract, schema_version, destination_path, manifest_sha256, root_hash, started_at_utc, completed_at_utc, error_json FROM export_snapshots WHERE case_id=? ORDER BY started_at_utc DESC LIMIT ?",
+    ).all(this.active?.manifest?.case_id, Math.max(1, Math.min(Number(limit) || 20, 200)));
+    return rows.map((row) => ({
+      ...row,
+      error: row.error_json ? (() => { try { return JSON.parse(row.error_json); } catch { return null; } })() : null,
+      error_json: undefined,
+    }));
   }
 
   listProcessingJobs() {

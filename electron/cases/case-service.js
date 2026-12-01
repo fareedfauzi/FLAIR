@@ -15,6 +15,7 @@ const { inspectToolProfileSource, listToolProfiles, recordToolProfileImport } = 
 const { analyzeMemoryRun, listMemoryInvestigation } = require("../memory/memory-analytics");
 const { CaseQueryService } = require("../db/case-query-service");
 const { CanonicalWriter } = require("../db/canonical-writer");
+const { CanonicalIngest } = require("../db/canonical-ingest");
 const { AnalystService } = require("./analyst-service");
 const { migrateAnalytics } = require("../storage/analytics-migrations");
 const { Stage3Exporter } = require("../export/stage3-exporter");
@@ -32,6 +33,7 @@ class CaseService {
     this.queryService = null;
     this.queryServiceReady = null;
     this.canonicalWriter = null;
+    this.canonicalIngest = null;
     this.activeExport = null;
     // Resolved once so every export in this session reports the same generator.
     try { this.appVersion = require("../../package.json").version; } catch { this.appVersion = "0.0.0"; }
@@ -103,10 +105,12 @@ class CaseService {
     if (!this.queryServiceReady) {
       this.queryServiceReady = (async () => {
         const duck = require("@duckdb/node-api");
+        // `default_null_order` is not a DuckDB setting in the bundled build — passing it
+        // made DuckDBInstance.create() throw "Failed to set config" on every case. Only
+        // keys this build actually knows are set here.
         const options = {
           autoinstall_known_extensions: "false",
           autoload_known_extensions: "false",
-          default_null_order: "nulls_last_on_asc_last_on_desc",
         };
         this.analyticsInstance = await duck.DuckDBInstance.create(this.active.analyticsPath, options);
         this.analyticsConnection = await this.analyticsInstance.connect();
@@ -146,6 +150,49 @@ class CaseService {
     const connection = await service.connection();
     this.canonicalWriter = new CanonicalWriter({ connect: () => connection, caseId: this.active.manifest.case_id });
     return this.canonicalWriter;
+  }
+
+  /**
+   * P4-001 import path. `CanonicalIngest` stages and merges one finished tab import;
+   * `getCanonicalWriter()` stays the row-at-a-time adapter for analyzers.
+   */
+  async getCanonicalIngest() {
+    this.requireWritable();
+    const service = await this.getQueryService();
+    const connection = await service.connection();
+    if (!this.canonicalIngest) {
+      this.canonicalIngest = new CanonicalIngest({
+        connect: () => connection,
+        metadata: this.db,
+        caseId: this.active.manifest.case_id,
+      });
+    }
+    return this.canonicalIngest;
+  }
+
+  /**
+   * Import one tab into the canonical plane. Returns a summary; a tab with no
+   * canonicalisable rows reports `staged: 0` rather than pretending to succeed.
+   */
+  async ingestTabCanonical({ tabId, dbPath, filePath, headers = [], tsColumns = [], evidenceId = null, parserId = null, onProgress } = {}) {
+    if (!this.active || !this.db) throw new Error("No case is open");
+    this.requireWritable();
+    const resolvedEvidence = evidenceId || (filePath ? this.registerImportedFile(filePath, {
+      artifactType: path.extname(String(filePath)).replace(/^\./, "").toLowerCase() || "unknown",
+      discoveryReason: "canonical-ingest",
+    }) : null);
+    if (!resolvedEvidence) throw new Error("Canonical ingest needs an evidence id or a file path");
+    const ingest = await this.getCanonicalIngest();
+    return ingest.ingestTab({ tabId, dbPath, filePath, headers, tsColumns, evidenceId: resolvedEvidence, parserId, onProgress });
+  }
+
+  listImportBatches({ limit = 50 } = {}) {
+    if (!this.active || !this.db) return [];
+    return this.db.prepare(
+      `SELECT import_batch_id, evidence_id, parser_id, parser_version, source_locator, mode, state,
+              staged_record_count, committed_record_count, skipped_record_count, details_json, created_at_utc, committed_at_utc
+       FROM import_batches WHERE case_id = ? ORDER BY created_at_utc DESC LIMIT ?`,
+    ).all(this.active.manifest.case_id, Math.max(1, Math.min(500, Number(limit) || 50)));
   }
 
   async queryAuthGraph(options = {}) {

@@ -124,6 +124,7 @@ test("analytics migration v2 adds the canonical tables and records its version",
       [1, "analytics-control-plane"],
       [2, "phase4-canonical-investigation-schema"],
       [3, "phase5-case-state-revision"],
+      [4, "phase4-ingest-staging"],
     ],
   );
   // The canonical schema is additive: re-running the migration set is a no-op.

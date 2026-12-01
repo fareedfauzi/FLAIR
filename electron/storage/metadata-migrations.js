@@ -648,6 +648,50 @@ const METADATA_MIGRATIONS = Object.freeze([
     `,
   },
 
+  {
+    // FLAIR-P4-001 ingest ledger: docs/FLAIR_DATA_MODEL.md §7 requires a metadata
+    // outbox so a completed import batch can be reconciled against the analytics
+    // plane instead of being inferred from a worker exit code.
+    version: 10,
+    name: "phase4-import-ledger",
+    sql: `
+      CREATE TABLE import_batches (
+        import_batch_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
+        evidence_id TEXT NOT NULL REFERENCES evidence_items(evidence_id),
+        parser_id TEXT NOT NULL,
+        parser_version TEXT NOT NULL,
+        source_locator TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('canonical', 'legacy-only')),
+        state TEXT NOT NULL CHECK (state IN ('staging', 'committed', 'failed', 'abandoned')),
+        staged_record_count INTEGER NOT NULL DEFAULT 0,
+        committed_record_count INTEGER,
+        skipped_record_count INTEGER,
+        details_json TEXT NOT NULL DEFAULT '{}',
+        created_at_utc TEXT NOT NULL,
+        committed_at_utc TEXT
+      );
+
+      CREATE INDEX import_batches_case_idx ON import_batches(case_id, created_at_utc DESC);
+      CREATE INDEX import_batches_evidence_idx ON import_batches(evidence_id, created_at_utc DESC);
+
+      CREATE TABLE analytics_outbox (
+        outbox_id TEXT PRIMARY KEY,
+        case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
+        import_batch_id TEXT NOT NULL REFERENCES import_batches(import_batch_id) ON DELETE CASCADE,
+        state TEXT NOT NULL CHECK (state IN ('prepared', 'committed', 'failed')),
+        expected_record_count INTEGER NOT NULL DEFAULT 0,
+        committed_record_count INTEGER,
+        error_json TEXT,
+        created_at_utc TEXT NOT NULL,
+        updated_at_utc TEXT NOT NULL,
+        UNIQUE(import_batch_id)
+      );
+
+      CREATE INDEX analytics_outbox_state_idx ON analytics_outbox(case_id, state);
+    `,
+  },
+
 ]);
 
 function migrateMetadata(dbPath, { migrations = METADATA_MIGRATIONS, open = openSqlite } = {}) {

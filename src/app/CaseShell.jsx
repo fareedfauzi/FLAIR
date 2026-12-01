@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ArtifactDetailPanel from "../components/ArtifactDetailPanel";
+import { CaseTimeline, DetectionExplorer, AuthenticationGraph } from "./InvestigationViews";
+import { ExportView } from "./ExportView";
 
 const palette = {
   bg: "#0d1015", panel: "#151a21", panel2: "#1b212a", border: "#2a323d",
@@ -315,10 +317,17 @@ export default function CaseShell({ children }) {
   return <div style={{ minHeight: "100vh", background: palette.bg, color: palette.text }}>
     <header style={{ height: 48, display: "flex", alignItems: "center", gap: 8, padding: "0 14px", background: palette.panel, borderBottom: `1px solid ${palette.border}` }}>
       <strong style={{ color: palette.accent, marginRight: 12 }}>FLAIR</strong>
-      {[["dashboard", "Case"], ["timeline", "Timeline"], ["evidence", "Evidence"], ["processing", "Processing"], ["memory", "Memory"], ["scanner-imports", "Scanner imports"]].map(([id, label]) => <button key={id} onClick={() => go(id)} style={{ background: view === id ? palette.panel2 : "transparent", border: 0, color: view === id ? palette.text : palette.muted, borderRadius: 6, padding: "7px 10px", cursor: "pointer" }}>{label}</button>)}
+      {[["dashboard", "Case"], ["timeline", "Timeline"], ["case-timeline", "Case timeline"], ["detections", "Detections"],
+        ["logons", "Logons"], ["export", "Export"], ["evidence", "Evidence"], ["processing", "Processing"], ["memory", "Memory"],
+        ["scanner-imports", "Scanner imports"]].map(([id, label]) => <button key={id} onClick={() => go(id)} style={{ background: view === id ? palette.panel2 : "transparent", border: 0, color: view === id ? palette.text : palette.muted, borderRadius: 6, padding: "7px 10px", cursor: "pointer" }}>{label}</button>)}
       <span style={{ marginLeft: "auto", color: palette.muted, fontSize: 12 }}>{active.name} · {active.mode}</span>
       <Button style={{ padding: "6px 10px", fontSize: 12 }} onClick={async () => { await window.tle.closeCase(); setActive(null); setDashboard(null); setView("dashboard"); await refresh(); }}>Switch case</Button>
     </header>
-    {view === "timeline" ? children : view === "evidence" ? <EvidenceExplorer rows={evidence} reload={() => go("evidence")} /> : view === "processing" ? <ProcessingDashboard /> : view === "memory" ? <MemoryInvestigation /> : view === "scanner-imports" ? <ScannerImports /> : dashboard && <Dashboard data={dashboard} go={go} />}
+    {view === "timeline" ? children
+      : view === "case-timeline" ? <CaseTimeline />
+        : view === "detections" ? <DetectionExplorer />
+          : view === "logons" ? <AuthenticationGraph />
+            : view === "export" ? <ExportView />
+            : view === "evidence" ? <EvidenceExplorer rows={evidence} reload={() => go("evidence")} /> : view === "processing" ? <ProcessingDashboard /> : view === "memory" ? <MemoryInvestigation /> : view === "scanner-imports" ? <ScannerImports /> : dashboard && <Dashboard data={dashboard} go={go} />}
   </div>;
 }

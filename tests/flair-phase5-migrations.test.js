@@ -112,10 +112,13 @@ test("analytics v3 adds the case_state revision counter", async (t) => {
   const connection = await instance.connect();
   await migrateAnalytics(connection);
 
-  assert.equal(Math.max(...ANALYTICS_MIGRATIONS.map((migration) => migration.version)), 3);
+  const versions = ANALYTICS_MIGRATIONS.map((migration) => migration.version);
+  assert.equal(Math.max(...versions), versions.length, "analytics migrations stay contiguous");
+  assert.ok(versions.includes(3), "the case_state migration is still applied");
   const applied = (await connection.runAndReadAll("SELECT version, name FROM flair_schema_migrations ORDER BY version")).getRowObjects();
-  assert.deepEqual(applied.map((row) => Number(row.version)), [1, 2, 3]);
-  assert.match(String(applied.at(-1).name), /phase5/);
+  assert.deepEqual(applied.map((row) => Number(row.version)), versions);
+  assert.match(String(applied.find((row) => Number(row.version) === 3).name), /phase5/);
+  assert.ok(applied.some((row) => Number(row.version) === 4), "the ingest staging migration is applied too");
 
   await connection.run(
     "INSERT INTO case_state(case_id, revision, updated_at_utc) VALUES (?, 1, current_timestamp)",

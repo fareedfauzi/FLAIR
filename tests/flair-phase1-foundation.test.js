@@ -98,11 +98,13 @@ test("DuckDB migration registry applies ordered migrations transactionally", asy
     async runAndReadAll() { return { getRowObjects: () => [] }; },
   };
   const result = await migrateAnalytics(connection);
-  assert.equal(result.version, 3);
+  assert.equal(result.version, 4);
   // v2 adds the canonical Phase 4 investigation schema on top of the control plane,
   // v3 adds the per-case analytics revision recorded in a Stage 3 manifest snapshot.
   assert.ok(calls.some((call) => call.sql.includes("CREATE TABLE IF NOT EXISTS forensic_events")));
   assert.ok(calls.some((call) => call.sql.includes("CREATE TABLE IF NOT EXISTS case_state")));
+  // v4 adds the ingest staging table the canonical import path merges from.
+  assert.ok(calls.some((call) => call.sql.includes("CREATE TABLE IF NOT EXISTS ingest_staging_events")));
   assert.ok(calls.some((call) => call.sql === "BEGIN TRANSACTION"));
   assert.ok(calls.some((call) => call.sql.includes("CREATE TABLE IF NOT EXISTS analytics_batches")));
   assert.ok(calls.some((call) => call.sql === "COMMIT"));

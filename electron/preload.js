@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld("tle", {
   queryDetections: (options) => ipcRenderer.invoke("phase4-query-detections", options || {}),
   cancelEventQuery: (queryId) => ipcRenderer.invoke("phase4-query-cancel", { queryId }),
   queryAuthenticationGraph: (options) => ipcRenderer.invoke("phase4-query-auth-graph", options || {}),
+  ingestTabCanonical: (payload) => ipcRenderer.invoke("phase4-ingest-tab", payload || {}),
+  listImportBatches: (options) => ipcRenderer.invoke("phase4-import-batches", options || {}),
   queryAuthenticationEdgeEvents: (authEdgeId, options) => ipcRenderer.invoke("phase4-query-auth-edge-events", { authEdgeId, ...(options || {}) }),
 
   // Phase 5 — Stage 3 export, integrity and interoperability (P5-001…P5-015)

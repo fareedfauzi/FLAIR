@@ -53,6 +53,13 @@ module.exports = function registerPhase4Handlers(safeHandle, _safeSend, { caseSe
   safeHandle("phase4-query-auth-graph", (_event, options = {}) => caseService.queryAuthGraph(options));
   safeHandle("phase4-query-auth-edge-events", (_event, { authEdgeId, ...options } = {}) => caseService.queryAuthEdgeEvents(authEdgeId, options));
 
+  // ---------------------------------------------------------------- canonical ingest
+  // The renderer names a tab and an evidence id; the paths come from the tab registry,
+  // never from the renderer, so this cannot be pointed at an arbitrary file.
+  safeHandle("phase4-ingest-tab", (_event, { tabId, evidenceId, parserId, headers, tsColumns, dbPath, filePath } = {}) =>
+    caseService.ingestTabCanonical({ tabId, evidenceId, parserId, headers, tsColumns, dbPath, filePath }));
+  safeHandle("phase4-import-batches", (_event, { limit } = {}) => caseService.listImportBatches({ limit }));
+
   // ---------------------------------------------------------------- analyst reads
   for (const [name, handler] of Object.entries(READ_METHODS)) {
     safeHandle(`phase4-${name}`, (_event, payload = {}) => handler(caseService.getAnalystService(), payload));

@@ -275,6 +275,44 @@ const ANALYTICS_MIGRATIONS = Object.freeze([
       );
     `,
   },
+  {
+    // FLAIR-P4-001 ingest staging. docs/FLAIR_DATA_MODEL.md §7 merges a batch in one
+    // transaction after validation, so records land here first: a failed or abandoned
+    // import leaves diagnosable rows instead of a half-written canonical plane.
+    version: 4,
+    name: "phase4-ingest-staging",
+    sql: `
+      CREATE TABLE IF NOT EXISTS ingest_staging_events (
+        import_batch_id VARCHAR NOT NULL,
+        record_id VARCHAR NOT NULL,
+        evidence_id VARCHAR NOT NULL,
+        source_record_key VARCHAR NOT NULL,
+        timestamp_utc TIMESTAMP,
+        timestamp_original VARCHAR,
+        timestamp_status VARCHAR NOT NULL,
+        category VARCHAR NOT NULL,
+        action VARCHAR,
+        outcome VARCHAR,
+        source_product VARCHAR,
+        source_provider VARCHAR,
+        source_channel VARCHAR,
+        source_event_code VARCHAR,
+        severity VARCHAR,
+        user_name VARCHAR,
+        computer_name VARCHAR,
+        message VARCHAR,
+        summary VARCHAR,
+        source_locator VARCHAR NOT NULL,
+        parser_id VARCHAR NOT NULL,
+        parser_version VARCHAR NOT NULL,
+        tool_execution_id VARCHAR,
+        native_output_id VARCHAR,
+        raw_record_json VARCHAR,
+        facet_kind VARCHAR,
+        facet_json VARCHAR
+      );
+    `,
+  },
 ]);
 
 async function migrateAnalytics(connection, migrations = ANALYTICS_MIGRATIONS) {

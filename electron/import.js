@@ -157,6 +157,39 @@ async function importFile(filePath, preTabId, preSheetName, deps, queueItem = {}
   await startImport(filePath, tabId, fileName, sheetName, fileSize, deps, queueItem);
 }
 
+
+/**
+ * FLAIR-P4-001: copy the finished tab into the case's canonical plane.
+ *
+ * Runs *after* `import-complete` and never blocks the analyst: the legacy tab is
+ * already queryable, so a canonical failure degrades the case-wide plane instead of
+ * failing the import. Failures are surfaced to the renderer, not swallowed — a case
+ * whose canonical plane is empty must never look complete.
+ */
+async function ingestCanonicalForTab({ tabId, filePath, evidenceId, headers, tsColumns, sourceFormat, safeSend, deps, db }) {
+  if (!evidenceId) return null;
+  const caseService = deps.caseService;
+  if (!caseService?.getActiveCase || caseService.getActiveCase()?.mode !== "read-write") return null;
+  let dbPath = null;
+  try { dbPath = db.getTabWorkerDescriptor(tabId)?.dbPath || null; } catch { dbPath = null; }
+  const { parserIdForSource } = require("./db/canonical-ingest");
+  const started = Date.now();
+  try {
+    const summary = await caseService.ingestTabCanonical({
+      tabId, dbPath, filePath, headers, tsColumns, evidenceId,
+      parserId: parserIdForSource({ sourceFormat, filePath }),
+      onProgress: (progress) => safeSend("canonical-ingest-progress", { tabId, ...progress }),
+    });
+    safeSend("canonical-ingest", { tabId, ok: true, summary, durationMs: Date.now() - started });
+    dbg("CANONICAL", "tab ingested", { tabId, staged: summary.staged, inserted: summary.inserted, duplicates: summary.duplicates });
+    return summary;
+  } catch (error) {
+    safeSend("canonical-ingest", { tabId, ok: false, error: error?.message || String(error), durationMs: Date.now() - started });
+    dbg("CANONICAL", "tab ingest failed", { tabId, message: error?.message });
+    return null;
+  }
+}
+
 async function startImport(filePath, tabId, fileName, sheetName, preFileSize, deps, queueItem = {}) {
   const { safeSend, db, runImportJob, scheduleIndexBuild, importQueue, pendingIndexTabs, tabMeta } = deps;
 
@@ -303,6 +336,15 @@ async function startImport(filePath, tabId, fileName, sheetName, preFileSize, de
       isLargeFile,
     });
 
+    // Canonical plane copy: fire-and-forget after the tab is usable.
+    setImmediate(() => {
+      ingestCanonicalForTab({
+        tabId, filePath, evidenceId: queueItem.evidenceId || null,
+        headers: result.headers, tsColumns: result.tsColumns || [], sourceFormat: result.sourceFormat || null,
+        safeSend, deps, db,
+      }).catch(() => {});
+    });
+
     if (isLargeFile && global.gc) {
       setImmediate(() => {
         try { global.gc(); } catch {}
@@ -331,4 +373,4 @@ async function startImport(filePath, tabId, fileName, sheetName, preFileSize, de
   }
 }
 
-module.exports = { importFile };
+module.exports = { importFile, ingestCanonicalForTab };
